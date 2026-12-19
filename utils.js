@@ -1,0 +1,680 @@
+// Levant Map Studio — Texture, Inset Locator, Compass & High-Res PNG Export Compositor
+import { GRID_COLORS } from './data.js';
+import { INSET_BOUNDS, INSET_COUNTRIES } from './inset-natural-earth.js';
+
+const MAJOR_WATER_IDS = new Set(['w-med', 'w-deadsea', 'w-assad', 'w-euphrates']);
+const MAJOR_CITY_IDS = new Set([
+  't-damascus', 't-beirut', 't-amman', 't-cairo',
+  't-aleppo', 't-homs', 't-latakia', 't-raqqa', 't-deir', 't-hasakah'
+]);
+const SECONDARY_CITY_IDS = new Set([
+  't-daraa', 't-hama', 't-palmyra', 't-tartus',
+  't-qamishli', 't-quneitra', 't-suwayda'
+]);
+const MINOR_LABEL_IDS = new Set(['t-kiswah', 't-safed', 'w-tiberias']);
+
+export function getLabelPriority(lbl) {
+  if (!lbl) return 0;
+  const id = String(lbl.id || '');
+  if (id.startsWith('user-')) return 72;
+  if (lbl.type === 'country') return 100;
+  if (MAJOR_WATER_IDS.has(id)) return 88;
+  if (MAJOR_CITY_IDS.has(id)) return 78;
+  if (id === 'r-badia') return 68;
+  if (lbl.type === 'region' || lbl.type === 'peak') return 60;
+  if (SECONDARY_CITY_IDS.has(id)) return 48;
+  if (MINOR_LABEL_IDS.has(id)) return 34;
+  if (lbl.type === 'city') return 48;
+  if (lbl.type === 'water') return 34;
+  return 50;
+}
+
+export function boxesOverlap(a, b, pad = 6) {
+  return !(
+    a.right + pad <= b.left ||
+    a.left - pad >= b.right ||
+    a.bottom + pad <= b.top ||
+    a.top - pad >= b.bottom
+  );
+}
+
+let cachedPaperCanvas = null;
+let cachedPaperDataUrl = null;
+
+export function getPaperTextureCanvas() {
+  if (cachedPaperCanvas) return cachedPaperCanvas;
+
+  const size = 320;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  // Warm paper base
+  ctx.fillStyle = '#EFE6D2';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle multi-frequency grain
+  const img = ctx.getImageData(0, 0, size, size);
+  const d = img.data;
+  let seed = 19740531;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (rand() - 0.5) * 34;
+    const warm = (rand() - 0.5) * 10;
+    d[i] = Math.max(0, Math.min(255, d[i] + n + warm));
+    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n - warm * 0.6));
+    d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Soft blotches for natural antique rag-paper variation
+  for (let i = 0; i < 24; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 20 + rand() * 55;
+    const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
+    const dark = rand() > 0.5;
+    grad.addColorStop(0, dark ? 'rgba(138, 114, 78, 0.08)' : 'rgba(255, 250, 236, 0.12)');
+    grad.addColorStop(1, 'rgba(138, 114, 78, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Fine paper fibers
+  ctx.lineWidth = 0.6;
+  for (let i = 0; i < 110; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 4 + rand() * 14;
+    const angle = rand() * Math.PI * 2;
+    ctx.strokeStyle = rand() > 0.45 ? 'rgba(125, 102, 72, 0.09)' : 'rgba(255, 252, 240, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
+    ctx.stroke();
+  }
+
+  cachedPaperCanvas = canvas;
+  return canvas;
+}
+
+export function getPaperTextureDataUrl() {
+  if (!cachedPaperDataUrl) {
+    cachedPaperDataUrl = getPaperTextureCanvas().toDataURL('image/png');
+  }
+  return cachedPaperDataUrl;
+}
+
+export function computeScaleBar(map) {
+  const center = map.getCenter();
+  const maxWidthPx = 110;
+  const y = map.getCanvas().clientHeight / 2;
+  const p1 = map.unproject([10, y]);
+  const p2 = map.unproject([10 + maxWidthPx, y]);
+  const distMeters = haversineMeters(p1.lat, p1.lng, p2.lat, p2.lng);
+  const niceKm = pickNiceDistanceKm(distMeters / 1000);
+  const px = (niceKm * 1000 / Math.max(distMeters, 1)) * maxWidthPx;
+  return {
+    km: niceKm,
+    px: Math.max(36, Math.min(130, Math.round(px))),
+    lat: center.lat
+  };
+}
+
+function haversineMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function pickNiceDistanceKm(maxKm) {
+  const steps = [1, 2, 5, 10, 20, 25, 50, 100, 150, 200, 250, 500];
+  let best = steps[0];
+  for (const s of steps) {
+    if (s <= maxKm) best = s;
+  }
+  return best;
+}
+
+export function pickGridStep(bounds) {
+  const span = Math.max(bounds.getEast() - bounds.getWest(), bounds.getNorth() - bounds.getSouth());
+  if (span <= 1.6) return 0.25;
+  if (span <= 3.6) return 0.5;
+  if (span <= 8.5) return 1;
+  return 2;
+}
+
+export function drawCoordinateGrid(ctx, width, height, map, options = {}, scale = 1) {
+  const bounds = map.getBounds();
+  const colorCfg = GRID_COLORS[options.colorId] || GRID_COLORS['survey-blue'];
+  const step = options.step === 'auto' || !options.step ? pickGridStep(bounds) : parseFloat(options.step);
+  if (!Number.isFinite(step) || step <= 0) return;
+
+  const west = Math.floor(bounds.getWest() / step) * step;
+  const east = Math.ceil(bounds.getEast() / step) * step;
+  const south = Math.floor(bounds.getSouth() / step) * step;
+  const north = Math.ceil(bounds.getNorth() / step) * step;
+
+  ctx.save();
+  ctx.strokeStyle = colorCfg.stroke;
+  ctx.lineWidth = Math.max(0.75, 0.85 * scale);
+
+  const labelFontSize = Math.round(9.5 * scale);
+  ctx.font = `500 ${labelFontSize}px "IBM Plex Sans", sans-serif`;
+  ctx.fillStyle = colorCfg.text;
+
+  // Vertical meridian lines (longitude)
+  for (let lng = west; lng <= east + step * 0.01; lng += step) {
+    const cleanLng = Math.round(lng * 100) / 100;
+    const pTop = map.project([cleanLng, bounds.getNorth()]);
+    const pBot = map.project([cleanLng, bounds.getSouth()]);
+    const x1 = pTop.x * scale;
+    const x2 = pBot.x * scale;
+
+    ctx.beginPath();
+    ctx.moveTo(x1, 0);
+    ctx.lineTo(x2, height);
+    ctx.stroke();
+
+    if (options.showLabels && x1 > 24 * scale && x1 < width - 24 * scale) {
+      const txt = `${cleanLng.toFixed(step < 1 ? 2 : 0).replace(/\.00$/, '').replace(/0$/, '')}°E`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(txt, x1, 14 * scale);
+    }
+  }
+
+  // Horizontal parallel lines (latitude)
+  for (let lat = south; lat <= north + step * 0.01; lat += step) {
+    const cleanLat = Math.round(lat * 100) / 100;
+    const pLeft = map.project([bounds.getWest(), cleanLat]);
+    const pRight = map.project([bounds.getEast(), cleanLat]);
+    const y1 = pLeft.y * scale;
+    const y2 = pRight.y * scale;
+
+    ctx.beginPath();
+    ctx.moveTo(0, y1);
+    ctx.lineTo(width, y2);
+    ctx.stroke();
+
+    if (options.showLabels && y1 > 24 * scale && y1 < height - 24 * scale) {
+      const txt = `${cleanLat.toFixed(step < 1 ? 2 : 0).replace(/\.00$/, '').replace(/0$/, '')}°N`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(txt, width - 14 * scale, y1 - 2 * scale);
+    }
+  }
+
+  ctx.restore();
+}
+
+export function drawInsetLocator(ctx, x, y, w, h, mapBounds, palette, fontFamily) {
+  const { minLng, maxLng, minLat, maxLat } = INSET_BOUNDS;
+  const project = (lng, lat) => [
+    x + ((lng - minLng) / (maxLng - minLng)) * w,
+    y + (1 - (lat - minLat) / (maxLat - minLat)) * h
+  ];
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+
+  // Ocean background
+  ctx.fillStyle = palette.insetOcean;
+  ctx.fillRect(x, y, w, h);
+
+  // Countries (real Natural Earth 50m MultiPolygons)
+  const strokeW = Math.max(0.6, w * 0.0045);
+  for (const country of INSET_COUNTRIES) {
+    ctx.beginPath();
+    for (const ring of country.polys) {
+      ring.forEach(([lng, lat], idx) => {
+        const [px, py] = project(lng, lat);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+    }
+    ctx.fillStyle = country.highlight ? '#E6D0A0' : palette.insetLand;
+    ctx.fill();
+    ctx.lineWidth = strokeW;
+    ctx.strokeStyle = 'rgba(58, 48, 37, 0.72)';
+    ctx.stroke();
+  }
+
+  // Subtle Arabic country labels with delicate parchment halo
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.direction = 'rtl';
+  ctx.lineJoin = 'round';
+  const labelSize = Math.max(9, Math.round(w * 0.068));
+  ctx.font = `400 ${labelSize}px "${fontFamily}", "Majalla", "Amiri", sans-serif`;
+  for (const country of INSET_COUNTRIES) {
+    if (!country.name || !country.labelPos) continue;
+    const [lx, ly] = project(country.labelPos[0], country.labelPos[1]);
+    ctx.strokeStyle = 'rgba(245, 240, 227, 0.85)';
+    ctx.lineWidth = Math.max(1.8, w * 0.014);
+    ctx.strokeText(country.name, lx, ly);
+    ctx.fillStyle = '#2B231A';
+    ctx.fillText(country.name, lx, ly);
+  }
+
+  // Active viewport highlight box
+  if (mapBounds) {
+    const [x1, y1] = project(mapBounds.getWest(), mapBounds.getNorth());
+    const [x2, y2] = project(mapBounds.getEast(), mapBounds.getSouth());
+    const bx = Math.max(x + 2, x1);
+    const by = Math.max(y + 2, y1);
+    const bw = Math.max(7, Math.min(x + w - 2, x2) - bx);
+    const bh = Math.max(7, Math.min(y + h - 2, y2) - by);
+    ctx.fillStyle = 'rgba(184, 74, 50, 0.24)';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.lineWidth = Math.max(1.6, w * 0.012);
+    ctx.strokeStyle = palette.insetHighlight;
+    ctx.strokeRect(bx, by, bw, bh);
+  }
+
+  ctx.restore();
+
+  // Crisp double inset border frame
+  ctx.save();
+  ctx.lineWidth = Math.max(1.4, w * 0.011);
+  ctx.strokeStyle = palette.frameColor;
+  ctx.strokeRect(x, y, w, h);
+  ctx.restore();
+}
+
+export function drawCompassRose(ctx, cx, cy, radius, color, bearingDeg = 0) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((-bearingDeg * Math.PI) / 180);
+  ctx.globalAlpha = 0.88;
+
+  // Outer circle
+  ctx.strokeStyle = color;
+  ctx.lineWidth = radius * 0.055;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 0.72, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Cardinal 4-point star
+  const dirs = [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2];
+  dirs.forEach((angle, i) => {
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(0, -radius * 0.88);
+    ctx.lineTo(radius * 0.14, 0);
+    ctx.lineTo(0, -radius * 0.16);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(0, -radius * 0.88);
+    ctx.lineTo(-radius * 0.14, 0);
+    ctx.lineTo(0, -radius * 0.16);
+    ctx.closePath();
+    ctx.fillStyle = i === 0 ? '#A95F22' : 'rgba(244, 236, 218, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = radius * 0.035;
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  // N label
+  ctx.fillStyle = color;
+  ctx.font = `700 ${Math.round(radius * 0.36)}px "IBM Plex Sans", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText('N', 0, -radius * 0.92);
+
+  ctx.restore();
+}
+
+export async function exportMapToPNG({
+  map,
+  state,
+  palette,
+  scale = 2,
+  includeCredit = true,
+  filename = 'levant-map.png'
+}) {
+  if (document.fonts && document.fonts.ready) {
+    await document.fonts.ready;
+  }
+
+  // Wait one animation frame for MapLibre to finish any pending paint
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  const mapCanvas = map.getCanvas();
+  const cssW = mapCanvas.clientWidth;
+  const cssH = mapCanvas.clientHeight;
+  const outW = Math.round(cssW * scale);
+  const outH = Math.round(cssH * scale);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d');
+
+  // 1. Base background + MapLibre WebGL canvas
+  ctx.fillStyle = palette.background;
+  ctx.fillRect(0, 0, outW, outH);
+  ctx.drawImage(mapCanvas, 0, 0, outW, outH);
+
+  // 1b. Coordinate Grid Squares (printed underneath paper grain texture)
+  if (state.showGrid) {
+    drawCoordinateGrid(
+      ctx,
+      outW,
+      outH,
+      map,
+      {
+        colorId: state.gridColor,
+        step: state.gridStep,
+        showLabels: state.showGridLabels
+      },
+      scale
+    );
+  }
+
+  // 2. Paper grain texture (multiply)
+  if (state.paperOpacity > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = state.paperOpacity;
+    const pattern = ctx.createPattern(getPaperTextureCanvas(), 'repeat');
+    if (pattern) {
+      ctx.fillStyle = pattern;
+      ctx.fillRect(0, 0, outW, outH);
+    }
+    ctx.restore();
+  }
+
+  // 3. Vignette overlay
+  if (palette.vignetteStrength > 0) {
+    ctx.save();
+    const grad = ctx.createRadialGradient(
+      outW / 2, outH / 2, Math.min(outW, outH) * 0.34,
+      outW / 2, outH / 2, Math.max(outW, outH) * 0.76
+    );
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, `rgba(60, 42, 20, ${palette.vignetteStrength})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, outW, outH);
+    ctx.restore();
+  }
+
+  // 4. Optional antique fold creases
+  if (state.showFolds) {
+    ctx.save();
+    ctx.lineWidth = Math.max(1, scale);
+    ctx.strokeStyle = 'rgba(65, 49, 30, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(outW / 2, 0);
+    ctx.lineTo(outW / 2, outH);
+    ctx.moveTo(0, outH / 2);
+    ctx.lineTo(outW, outH / 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 248, 232, 0.18)';
+    ctx.beginPath();
+    ctx.moveTo(outW / 2 + scale, 0);
+    ctx.lineTo(outW / 2 + scale, outH);
+    ctx.moveTo(0, outH / 2 + scale);
+    ctx.lineTo(outW, outH / 2 + scale);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 5. Crisp Arabic RTL labels (priority-based collision decluttering)
+  const fontFamily = state.fontFamily || palette.defaultFont;
+  const selectedId = state.selectedLabelId || null;
+  const sortedLabels = state.labels
+    .filter((label) => label.visible)
+    .sort((a, b) => {
+      const diff = getLabelPriority(b) - getLabelPriority(a);
+      if (diff !== 0) return diff;
+      if (a.id === selectedId) return -1;
+      if (b.id === selectedId) return 1;
+      return 0;
+    });
+
+  const acceptedBoxes = [];
+  const collisionPad = 6 * scale;
+
+  for (const label of sortedLabels) {
+    const pt = map.project([label.lng, label.lat]);
+    if (pt.x < -60 || pt.y < -60 || pt.x > cssW + 60 || pt.y > cssH + 60) continue;
+
+    const px = pt.x * scale;
+    const py = pt.y * scale;
+    const fontSize = Math.round(label.size * scale);
+    const color = palette.labelColors[label.type] || palette.labelColors.custom;
+    const lines = String(label.text || '').split('\n');
+    const lineHeight = fontSize * 1.18;
+    const fontStyle = label.type === 'water' ? 'italic ' : '';
+    const fontWeight = (label.type === 'water' || fontFamily === 'Readex Pro' || fontFamily === 'Majalla') ? '400' : '700';
+
+    ctx.save();
+    ctx.font = `${fontStyle}${fontWeight} ${fontSize}px "${fontFamily}", "Amiri", "Noto Naskh Arabic", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.direction = 'rtl';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+
+    const totalH = lines.length * lineHeight;
+    let box;
+    let dotR = 0;
+    let gap = 0;
+    let metrics0 = null;
+    let triSize = 0;
+
+    if (label.type === 'city') {
+      dotR = 2.6 * scale;
+      gap = 4 * scale;
+      metrics0 = ctx.measureText(lines[0]);
+      const totalW = metrics0.width + dotR * 2 + gap;
+      const boxH = Math.max(lineHeight, dotR * 2);
+      box = {
+        left: px - totalW / 2,
+        right: px + totalW / 2,
+        top: py - boxH / 2,
+        bottom: py + boxH / 2
+      };
+    } else if (label.type === 'peak') {
+      triSize = 4 * scale;
+      const maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
+      const startY = py - totalH / 2 + lineHeight / 2;
+      const ty = startY - lineHeight * 0.65;
+      box = {
+        left: px - Math.max(maxLineW / 2, triSize),
+        right: px + Math.max(maxLineW / 2, triSize),
+        top: Math.min(py - totalH / 2, ty - triSize * 1.4),
+        bottom: py + totalH / 2
+      };
+    } else {
+      const maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
+      box = {
+        left: px - maxLineW / 2,
+        right: px + maxLineW / 2,
+        top: py - totalH / 2,
+        bottom: py + totalH / 2
+      };
+    }
+
+    if (acceptedBoxes.some((accepted) => boxesOverlap(box, accepted, collisionPad))) {
+      ctx.restore();
+      continue;
+    }
+    acceptedBoxes.push(box);
+
+    if (label.type === 'city') {
+      const totalW = metrics0.width + dotR * 2 + gap;
+      const textX = px - (dotR + gap / 2);
+      const dotX = px + totalW / 2 - dotR;
+
+      ctx.strokeStyle = palette.haloColor;
+      ctx.lineWidth = Math.max(2.6, 3.2 * scale);
+      ctx.strokeText(lines[0], textX, py);
+      ctx.fillStyle = color;
+      ctx.fillText(lines[0], textX, py);
+
+      ctx.beginPath();
+      ctx.arc(dotX, py, dotR + 0.8 * scale, 0, Math.PI * 2);
+      ctx.fillStyle = palette.haloColor;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(dotX, py, dotR, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    } else if (label.type === 'peak') {
+      const startY = py - totalH / 2 + lineHeight / 2;
+
+      lines.forEach((line, idx) => {
+        const ly = startY + idx * lineHeight;
+        ctx.strokeStyle = palette.haloColor;
+        ctx.lineWidth = Math.max(2.6, 3.2 * scale);
+        ctx.strokeText(line, px, ly);
+        ctx.fillStyle = color;
+        ctx.fillText(line, px, ly);
+      });
+
+      const ty = startY - lineHeight * 0.65;
+      ctx.beginPath();
+      ctx.moveTo(px, ty - triSize * 1.4);
+      ctx.lineTo(px + triSize, ty);
+      ctx.lineTo(px - triSize, ty);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+    } else {
+      const startY = py - totalH / 2 + lineHeight / 2;
+      lines.forEach((line, idx) => {
+        const ly = startY + idx * lineHeight;
+        ctx.strokeStyle = palette.haloColor;
+        ctx.lineWidth = Math.max(2.8, 3.6 * scale);
+        ctx.strokeText(line, px, ly);
+        ctx.fillStyle = color;
+        ctx.fillText(line, px, ly);
+      });
+    }
+
+    ctx.restore();
+  }
+
+  // 6. Atlas border frame
+  if (state.showFrame) {
+    const inset = 8 * scale;
+    ctx.save();
+    ctx.strokeStyle = palette.frameColor;
+    ctx.lineWidth = 1.6 * scale;
+    ctx.strokeRect(inset, inset, outW - inset * 2, outH - inset * 2);
+    ctx.strokeStyle = 'rgba(58, 48, 37, 0.45)';
+    ctx.lineWidth = 0.9 * scale;
+    const inner = inset + 4 * scale;
+    ctx.strokeRect(inner, inner, outW - inner * 2, outH - inner * 2);
+    ctx.restore();
+  }
+
+  // 7. Compass rose
+  if (state.showCompass) {
+    const r = Math.min(26, cssW * 0.04) * scale;
+    drawCompassRose(ctx, 20 * scale + r, 20 * scale + r, r, palette.frameColor, map.getBearing());
+  }
+
+  // 8. Inset locator map
+  if (state.showInset) {
+    const iw = Math.round(Math.min(164, cssW * 0.21) * scale);
+    const ih = Math.round(iw * 0.77);
+    const margin = 18 * scale;
+    const ix = state.insetPosition === 'left' ? margin : outW - iw - margin;
+    const iy = outH - ih - margin;
+    drawInsetLocator(ctx, ix, iy, iw, ih, map.getBounds(), palette, fontFamily);
+  }
+
+  // 9. Metric scale bar
+  if (state.showScale) {
+    const sb = computeScaleBar(map);
+    const sw = sb.px * scale;
+    const padX = 6 * scale;
+    const padY = 4 * scale;
+    const boxW = sw + padX * 2;
+    const boxH = 22 * scale;
+    const margin = 18 * scale;
+    const sx = state.insetPosition === 'left' ? outW - boxW - margin : margin;
+    const sy = outH - boxH - margin;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(244, 236, 218, 0.78)';
+    ctx.fillRect(sx, sy, boxW, boxH);
+    ctx.strokeStyle = 'rgba(58, 48, 37, 0.45)';
+    ctx.lineWidth = Math.max(1, 0.9 * scale);
+    ctx.strokeRect(sx, sy, boxW, boxH);
+
+    ctx.fillStyle = '#2D241B';
+    ctx.font = `600 ${Math.round(9.5 * scale)}px "IBM Plex Sans", sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('0', sx + padX, sy + padY);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${sb.km} km`, sx + padX + sw, sy + padY);
+
+    const barY = sy + boxH - padY - 5 * scale;
+    ctx.strokeStyle = '#2D241B';
+    ctx.lineWidth = 1.2 * scale;
+    ctx.strokeRect(sx + padX, barY, sw, 4.5 * scale);
+    ctx.fillStyle = '#2D241B';
+    ctx.fillRect(sx + padX, barY, sw / 2, 4.5 * scale);
+    ctx.restore();
+  }
+
+  // 10. Attribution credit line
+  if (includeCredit) {
+    const text = 'Data: OpenFreeMap (OSM), AWS Open Data Terrain';
+    ctx.save();
+    ctx.font = `500 ${Math.round(9 * scale)}px "IBM Plex Sans", sans-serif`;
+    const tw = ctx.measureText(text).width + 12 * scale;
+    const th = 14 * scale;
+    const tx = (outW - tw) / 2;
+    const ty = outH - th - 10 * scale;
+    ctx.fillStyle = 'rgba(244, 236, 218, 0.78)';
+    ctx.fillRect(tx, ty, tw, th);
+    ctx.fillStyle = 'rgba(45, 36, 27, 0.85)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, outW / 2, ty + th / 2);
+    ctx.restore();
+  }
+
+  // Download as PNG
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('Could not generate PNG image from canvas.');
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  return { width: outW, height: outH, bytes: blob.size };
+}
+
