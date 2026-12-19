@@ -21,6 +21,12 @@ import {
 } from './golan-natural-earth.js';
 
 import {
+  normalizeHex,
+  darkenHex,
+  createCartographicColorPicker
+} from './color-picker.js';
+
+import {
   getPaperTextureDataUrl,
   drawCoordinateGrid,
   drawInsetLocator,
@@ -51,9 +57,13 @@ const PERSISTED_KEYS = [
   // Lines tab
   'disputedBorderStyle',
   'lastDisputedStyle',
+  'disputedBorderColor',
   'showGolan1923',
+  'golan1923Color',
   'showUndofZone',
+  'undofZoneColor',
   'showAdmin4',
+  'admin4Color',
   'showGrid',
   'gridColor',
   'gridStep',
@@ -80,7 +90,6 @@ const PERSISTED_KEYS = [
 
   // Export modal
   'exportScale',
-  'exportIncludeCredit',
   // Map viewport
   'center',
   'zoom',
@@ -104,6 +113,7 @@ const state = {
   showRivers: true,
   showRoads: true,
   showAdmin4: true,
+  admin4Color: null,
   showUrban: true,
   showFolds: false,
   showFrame: true,
@@ -113,14 +123,16 @@ const state = {
   showGridLabels: true,
   disputedBorderStyle: 'dotted',
   lastDisputedStyle: 'dotted',
+  disputedBorderColor: null,
   showGolan1923: true,
+  golan1923Color: null,
   showUndofZone: false,
+  undofZoneColor: null,
   showInset: true,
   insetPosition: 'right',
   showCompass: true,
   showScale: true,
   exportScale: 2,
-  exportIncludeCredit: false,
   center: null, // [lng, lat]
   zoom: null,
   bearing: 0,
@@ -149,12 +161,25 @@ let baseBannerText = '';
 let saveTimer = null;
 let lineColorPickerCtrl = null;
 let zoneColorPickerCtrl = null;
+let disputedColorPickerCtrl = null;
+let golan1923ColorPickerCtrl = null;
+let undofZoneColorPickerCtrl = null;
+let admin4ColorPickerCtrl = null;
 let overlayRafId = null;
 let overlayNeedsFull = false;
 let overlayNeedsCompass = false;
 let lastScaleKm = null;
 let lastScalePx = null;
 let lastCompassBearing = null;
+let cachedArtboardW = 0;
+let cachedArtboardH = 0;
+let cachedGridCanvas = null;
+let cachedGridCtx = null;
+let cachedInsetCanvas = null;
+let cachedInsetCtx = null;
+let cachedCompassSvg = null;
+let cachedScaleKmLabel = null;
+let cachedScaleBarLine = null;
 const labelNodes = new Map();
 let visibleLabelEntries = [];
 let hiddenLabelEntries = [];
@@ -175,323 +200,81 @@ const LINE_COLORS = {
   olive: { label: 'Olive', color: '#5F7347' }
 };
 
-const ATLAS_PIGMENT_SWATCHES = [
-  { hex: '#B56E2D', name: 'Ochre Amber' },
-  { hex: '#A8382B', name: 'Vermilion Crimson' },
-  { hex: '#456D85', name: 'Slate Indigo' },
-  { hex: '#5F7347', name: 'Olive Sage' },
-  { hex: '#8C5A3C', name: 'Burnt Sienna' },
-  { hex: '#6F5A78', name: 'Imperial Plum' },
-  { hex: '#3B6E68', name: 'Levantine Teal' },
-  { hex: '#C9A24B', name: 'Gilded Brass' },
-  { hex: '#2A2117', name: 'Espresso Ink' },
-  { hex: '#7A4F5A', name: 'Damask Rose' }
-];
-
-function normalizeHex(raw) {
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  const match = trimmed.match(/^#?([0-9a-fA-F]{6})$/);
-  if (!match) return null;
-  return `#${match[1].toUpperCase()}`;
-}
-
-function hexToHsl(hex) {
-  const norm = normalizeHex(hex) || '#B56E2D';
-  const r = parseInt(norm.slice(1, 3), 16) / 255;
-  const g = parseInt(norm.slice(3, 5), 16) / 255;
-  const b = parseInt(norm.slice(5, 7), 16) / 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const d = max - min;
-  let h = 0;
-  let s = 0;
-  const l = (max + min) / 2;
-
-  if (d !== 0) {
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    switch (max) {
-      case r: h = ((g - b) / d + (g < b ? 6 : 0)); break;
-      case g: h = ((b - r) / d + 2); break;
-      case b: h = ((r - g) / d + 4); break;
-    }
-    h *= 60;
-  }
-
-  return {
-    h: Math.round(h) % 360,
-    s: Math.round(s * 100),
-    l: Math.max(12, Math.min(88, Math.round(l * 100)))
-  };
-}
-
-function hslToHex(h, s, l) {
-  const hh = ((Number(h) % 360) + 360) % 360;
-  const ss = Math.max(0, Math.min(100, Number(s))) / 100;
-  const ll = Math.max(0, Math.min(100, Number(l))) / 100;
-  const c = (1 - Math.abs(2 * ll - 1)) * ss;
-  const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
-  const m = ll - c / 2;
-  let r = 0, g = 0, b = 0;
-
-  if (hh < 60) { r = c; g = x; }
-  else if (hh < 120) { r = x; g = c; }
-  else if (hh < 180) { g = c; b = x; }
-  else if (hh < 240) { g = x; b = c; }
-  else if (hh < 300) { r = x; b = c; }
-  else { r = c; b = x; }
-
-  const toHex = (v) => Math.round((v + m) * 255).toString(16).padStart(2, '0').toUpperCase();
-  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
-}
-
 function refreshSavedColorsUI() {
   lineColorPickerCtrl?.refreshSavedColors();
   zoneColorPickerCtrl?.refreshSavedColors();
+  disputedColorPickerCtrl?.refreshSavedColors();
+  golan1923ColorPickerCtrl?.refreshSavedColors();
+  undofZoneColorPickerCtrl?.refreshSavedColors();
+  admin4ColorPickerCtrl?.refreshSavedColors();
 }
 
-function createCartographicColorPicker({ container, initialHex, labelPrefix, onChange }) {
-  if (!container) return;
-  let currentHex = normalizeHex(initialHex) || '#B56E2D';
-  let { h, s, l } = hexToHsl(currentHex);
-  let savedSwatchBtns = [];
-
-  const swatchGrid = document.createElement('div');
-  swatchGrid.className = 'atlas-swatches';
-  swatchGrid.setAttribute('role', 'group');
-  swatchGrid.setAttribute('aria-label', `${labelPrefix} pigment swatches`);
-
-  const swatchBtns = ATLAS_PIGMENT_SWATCHES.map((sw) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'atlas-swatch';
-    btn.style.backgroundColor = sw.hex;
-    btn.dataset.hex = sw.hex;
-    btn.setAttribute('aria-label', `${labelPrefix} color ${sw.name} (${sw.hex})`);
-    btn.title = `${sw.name} (${sw.hex})`;
-    btn.addEventListener('click', () => {
-      applyHex(sw.hex, true);
-    });
-    swatchGrid.appendChild(btn);
-    return btn;
+function mountColorPicker({ container, initialHex, labelPrefix, onChange }) {
+  return createCartographicColorPicker({
+    container,
+    initialHex,
+    labelPrefix,
+    getSavedColors: () => state.savedColors,
+    onSaveColor: (hex) => {
+      state.savedColors.push(hex);
+      saveSettings();
+      refreshSavedColorsUI();
+    },
+    onRemoveSavedColor: (hex) => {
+      state.savedColors = state.savedColors.filter((c) => normalizeHex(c) !== hex);
+      saveSettings();
+      refreshSavedColorsUI();
+    },
+    onNotify: (msg, isError) => showToast(msg, isError),
+    onChange
   });
+}
 
-  const slidersWrap = document.createElement('div');
-  slidersWrap.className = 'hsl-sliders';
-
-  function makeSliderRow(label, key, min, max, initialVal, extraClass = '') {
-    const row = document.createElement('div');
-    row.className = 'hsl-row';
-
-    const lbl = document.createElement('span');
-    lbl.className = 'hsl-row-label';
-    lbl.textContent = label;
-
-    const input = document.createElement('input');
-    input.type = 'range';
-    input.className = `hsl-range${extraClass ? ` ${extraClass}` : ''}`;
-    input.min = String(min);
-    input.max = String(max);
-    input.value = String(initialVal);
-    input.setAttribute('aria-label', `${labelPrefix} ${key}`);
-
-    const val = document.createElement('span');
-    val.className = 'hsl-row-val';
-    val.textContent = key === 'hue' ? `${initialVal}°` : `${initialVal}%`;
-
-    row.append(lbl, input, val);
-    slidersWrap.appendChild(row);
-    return { input, val };
-  }
-
-  const hCtrl = makeSliderRow('H', 'hue', 0, 360, h, 'is-hue');
-  const sCtrl = makeSliderRow('S', 'saturation', 0, 100, s);
-  const lCtrl = makeSliderRow('L', 'lightness', 12, 88, l);
-
-  const hexRow = document.createElement('div');
-  hexRow.className = 'color-hex-row';
-
-  const chip = document.createElement('span');
-  chip.className = 'color-preview-chip';
-  chip.setAttribute('aria-hidden', 'true');
-
-  const hexInput = document.createElement('input');
-  hexInput.type = 'text';
-  hexInput.className = 'color-hex-input';
-  hexInput.maxLength = 7;
-  hexInput.spellcheck = false;
-  hexInput.autocomplete = 'off';
-  hexInput.placeholder = '#RRGGBB';
-  hexInput.setAttribute('aria-label', `${labelPrefix} hex color code`);
-
-  const saveColorBtn = document.createElement('button');
-  saveColorBtn.type = 'button';
-  saveColorBtn.className = 'color-save-btn';
-  saveColorBtn.textContent = 'Save color';
-  saveColorBtn.addEventListener('click', () => {
-    const validHex = normalizeHex(hexInput.value);
-    if (!validHex) {
-      hexInput.classList.add('is-invalid');
-      showToast('Enter a valid #RRGGBB hex color first.', true);
-      return;
-    }
-    applyHex(validHex, true, false);
-    const exists = state.savedColors.some((c) => normalizeHex(c) === validHex);
-    if (exists) {
-      showToast(`Color ${validHex} is already saved.`);
-      return;
-    }
-    state.savedColors.push(validHex);
-    saveSettings();
-    refreshSavedColorsUI();
-    showToast(`Saved color ${validHex}.`);
-  });
-
-  hexRow.append(chip, hexInput, saveColorBtn);
-
-  const savedSection = document.createElement('div');
-  savedSection.className = 'saved-colors-section';
-  savedSection.hidden = true;
-
-  const savedLabel = document.createElement('span');
-  savedLabel.className = 'saved-colors-label';
-  savedLabel.textContent = 'Saved colors';
-
-  const savedRow = document.createElement('div');
-  savedRow.className = 'saved-swatches-row';
-  savedRow.setAttribute('role', 'group');
-  savedRow.setAttribute('aria-label', `${labelPrefix} saved colors`);
-
-  savedSection.append(savedLabel, savedRow);
-  container.append(swatchGrid, slidersWrap, hexRow, savedSection);
-
-  function renderSavedColors() {
-    savedRow.innerHTML = '';
-    savedSwatchBtns = [];
-    if (!Array.isArray(state.savedColors) || state.savedColors.length === 0) {
-      savedSection.hidden = true;
-      return;
-    }
-    savedSection.hidden = false;
-    state.savedColors.forEach((rawHex) => {
-      const hex = normalizeHex(rawHex);
-      if (!hex) return;
-      const wrap = document.createElement('div');
-      wrap.className = 'saved-swatch-wrap';
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'saved-swatch-btn';
-      btn.style.backgroundColor = hex;
-      btn.dataset.hex = hex;
-      btn.title = hex;
-      btn.setAttribute('aria-label', `${labelPrefix} saved color ${hex}`);
-      const isActive = hex === currentHex;
-      btn.classList.toggle('is-active', isActive);
-      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-      btn.addEventListener('click', () => {
-        applyHex(hex, true);
-      });
-
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'saved-swatch-del';
-      delBtn.textContent = '×';
-      delBtn.title = `Remove ${hex}`;
-      delBtn.setAttribute('aria-label', `Remove saved color ${hex}`);
-      delBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        state.savedColors = state.savedColors.filter((c) => normalizeHex(c) !== hex);
-        saveSettings();
-        refreshSavedColorsUI();
-      });
-
-      wrap.append(btn, delBtn);
-      savedRow.appendChild(wrap);
-      savedSwatchBtns.push(btn);
-    });
-  }
-
-  function syncUI(skipHexInput = false) {
-    chip.style.backgroundColor = currentHex;
-    hCtrl.input.value = String(h);
-    hCtrl.val.textContent = `${h}°`;
-    sCtrl.input.value = String(s);
-    sCtrl.val.textContent = `${s}%`;
-    lCtrl.input.value = String(l);
-    lCtrl.val.textContent = `${l}%`;
-
-    sCtrl.input.style.background = `linear-gradient(to right, hsl(${h}, 0%, ${l}%), hsl(${h}, 100%, ${l}%))`;
-    lCtrl.input.style.background = `linear-gradient(to right, hsl(${h}, ${s}%, 12%), hsl(${h}, ${s}%, 50%), hsl(${h}, ${s}%, 88%))`;
-
-    if (!skipHexInput) {
-      hexInput.value = currentHex;
-      hexInput.classList.remove('is-invalid');
-    }
-
-    swatchBtns.forEach((btn) => {
-      const isActive = btn.dataset.hex === currentHex;
-      btn.classList.toggle('is-active', isActive);
-      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-    });
-
-    savedSwatchBtns.forEach((btn) => {
-      const isActive = btn.dataset.hex === currentHex;
-      btn.classList.toggle('is-active', isActive);
-      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-    });
-  }
-
-  function applyHex(rawHex, emit = false, skipHexInput = false) {
-    const norm = normalizeHex(rawHex);
-    if (!norm) return false;
-    currentHex = norm;
-    ({ h, s, l } = hexToHsl(currentHex));
-    syncUI(skipHexInput);
-    if (emit && onChange) onChange(currentHex);
-    return true;
-  }
-
-  function handleHslInput() {
-    h = Number(hCtrl.input.value);
-    s = Number(sCtrl.input.value);
-    l = Number(lCtrl.input.value);
-    currentHex = hslToHex(h, s, l);
-    syncUI(false);
-    if (onChange) onChange(currentHex);
-  }
-
-  hCtrl.input.addEventListener('input', handleHslInput);
-  sCtrl.input.addEventListener('input', handleHslInput);
-  lCtrl.input.addEventListener('input', handleHslInput);
-
-  hexInput.addEventListener('input', () => {
-    const raw = hexInput.value.trim();
-    if (!raw) {
-      hexInput.classList.add('is-invalid');
-      return;
-    }
-    const ok = applyHex(raw, true, true);
-    hexInput.classList.toggle('is-invalid', !ok);
-  });
-
-  hexInput.addEventListener('blur', () => {
-    const norm = normalizeHex(hexInput.value);
-    if (norm) {
-      hexInput.value = norm;
-      hexInput.classList.remove('is-invalid');
-    } else {
-      hexInput.value = currentHex;
-      hexInput.classList.remove('is-invalid');
-    }
-  });
-
-  syncUI(false);
-  renderSavedColors();
+function getEffectiveBorderColors() {
+  const p = getPalette();
+  const disputedCfg = DISPUTED_BORDER_STYLES[state.disputedBorderStyle] || DISPUTED_BORDER_STYLES.dotted;
+  const undofFill = state.undofZoneColor || '#5F849E';
   return {
-    setHex: (hex) => applyHex(hex, false, false),
-    refreshSavedColors: renderSavedColors
+    disputed: state.disputedBorderColor || disputedCfg.color || p.boundaryAdmin2,
+    golan1923: state.golan1923Color || p.boundaryAdmin2,
+    undofFill,
+    undofLine: state.undofZoneColor ? darkenHex(state.undofZoneColor, 0.28) : '#3B5C73',
+    admin4: state.admin4Color || p.boundaryAdmin4
   };
+}
+
+function applyBorderColors() {
+  if (!map) return;
+  const colors = getEffectiveBorderColors();
+  applyDisputedBorderStyle();
+  if (map.getLayer('ne-golan-1923-line')) {
+    map.setPaintProperty('ne-golan-1923-line', 'line-color', colors.golan1923);
+  }
+  if (map.getLayer('ne-undof-zone-fill')) {
+    map.setPaintProperty('ne-undof-zone-fill', 'fill-color', colors.undofFill);
+  }
+  if (map.getLayer('ne-undof-alpha-line')) {
+    map.setPaintProperty('ne-undof-alpha-line', 'line-color', colors.undofLine);
+  }
+  if (map.getLayer('ne-undof-bravo-line')) {
+    map.setPaintProperty('ne-undof-bravo-line', 'line-color', colors.undofLine);
+  }
+  if (map.getLayer('boundary-admin4')) {
+    map.setPaintProperty('boundary-admin4', 'line-color', colors.admin4);
+  }
+}
+
+function syncBorderColorControls() {
+  const colors = getEffectiveBorderColors();
+  if (el('disputed-color-swatch')) el('disputed-color-swatch').style.backgroundColor = colors.disputed;
+  if (el('golan-1923-color-swatch')) el('golan-1923-color-swatch').style.backgroundColor = colors.golan1923;
+  if (el('undof-zone-color-swatch')) el('undof-zone-color-swatch').style.backgroundColor = colors.undofFill;
+  if (el('admin4-color-swatch')) el('admin4-color-swatch').style.backgroundColor = colors.admin4;
+
+  disputedColorPickerCtrl?.setHex(colors.disputed);
+  golan1923ColorPickerCtrl?.setHex(colors.golan1923);
+  undofZoneColorPickerCtrl?.setHex(colors.undofFill);
+  admin4ColorPickerCtrl?.setHex(colors.admin4);
 }
 
 function buildPersistedData() {
@@ -646,6 +429,10 @@ function loadSettings() {
   if (typeof data.showGolan1923 === 'boolean') state.showGolan1923 = data.showGolan1923;
   if (typeof data.showUndofZone === 'boolean') state.showUndofZone = data.showUndofZone;
   if (typeof data.showAdmin4 === 'boolean') state.showAdmin4 = data.showAdmin4;
+  state.disputedBorderColor = normalizeHex(data.disputedBorderColor);
+  state.golan1923Color = normalizeHex(data.golan1923Color);
+  state.undofZoneColor = normalizeHex(data.undofZoneColor);
+  state.admin4Color = normalizeHex(data.admin4Color);
   if (typeof data.showGrid === 'boolean') state.showGrid = data.showGrid;
   if (typeof data.gridColor === 'string' && GRID_COLORS[data.gridColor]) {
     state.gridColor = data.gridColor;
@@ -697,9 +484,6 @@ function loadSettings() {
   // Export modal
   if (data.exportScale === 1 || data.exportScale === 2 || data.exportScale === 3) {
     state.exportScale = data.exportScale;
-  }
-  if (typeof data.exportIncludeCredit === 'boolean') {
-    state.exportIncludeCredit = data.exportIncludeCredit;
   }
 
   // Map viewport
@@ -835,11 +619,9 @@ function applySettingsToUI() {
   el('scale-options')?.querySelectorAll('button').forEach((btn) => {
     btn.setAttribute('aria-pressed', Number(btn.dataset.scale) === state.exportScale ? 'true' : 'false');
   });
-  if (el('export-include-credit')) {
-    el('export-include-credit').checked = Boolean(state.exportIncludeCredit);
-  }
 
   syncConditionalControls();
+  syncBorderColorControls();
   applyOverlaysUI();
   refreshSavedColorsUI();
   renderLabelList();
@@ -1071,6 +853,10 @@ function initControls() {
 
   disputedSel.addEventListener('change', () => {
     state.disputedBorderStyle = disputedSel.value;
+    const styleCfg = DISPUTED_BORDER_STYLES[disputedSel.value];
+    if (styleCfg && styleCfg.color) {
+      state.disputedBorderColor = null;
+    }
     if (disputedSel.value !== 'hidden') {
       state.lastDisputedStyle = disputedSel.value;
       disputedToggle.checked = true;
@@ -1078,8 +864,96 @@ function initControls() {
       disputedToggle.checked = false;
     }
     syncConditionalControls();
+    syncBorderColorControls();
     applyDisputedBorderStyle();
     saveSettings();
+  });
+
+  // Border & disputed line color pickers (shared cartographic color picker)
+  const borderColorConfigs = [
+    {
+      btnId: 'disputed-color-btn',
+      wrapId: 'disputed-color-picker-wrap',
+      pickerId: 'disputed-color-picker',
+      resetId: 'disputed-color-reset',
+      stateKey: 'disputedBorderColor',
+      colorKey: 'disputed',
+      labelPrefix: 'Golan / disputed border',
+      assignCtrl: (ctrl) => { disputedColorPickerCtrl = ctrl; }
+    },
+    {
+      btnId: 'golan-1923-color-btn',
+      wrapId: 'golan-1923-color-picker-wrap',
+      pickerId: 'golan-1923-color-picker',
+      resetId: 'golan-1923-color-reset',
+      stateKey: 'golan1923Color',
+      colorKey: 'golan1923',
+      labelPrefix: '1923 line',
+      assignCtrl: (ctrl) => { golan1923ColorPickerCtrl = ctrl; }
+    },
+    {
+      btnId: 'undof-zone-color-btn',
+      wrapId: 'undof-zone-color-picker-wrap',
+      pickerId: 'undof-zone-color-picker',
+      resetId: 'undof-zone-color-reset',
+      stateKey: 'undofZoneColor',
+      colorKey: 'undofFill',
+      labelPrefix: 'UNDOF buffer zone',
+      assignCtrl: (ctrl) => { undofZoneColorPickerCtrl = ctrl; }
+    },
+    {
+      btnId: 'admin4-color-btn',
+      wrapId: 'admin4-color-picker-wrap',
+      pickerId: 'admin4-color-picker',
+      resetId: 'admin4-color-reset',
+      stateKey: 'admin4Color',
+      colorKey: 'admin4',
+      labelPrefix: 'Governorate / region lines',
+      assignCtrl: (ctrl) => { admin4ColorPickerCtrl = ctrl; }
+    }
+  ];
+
+  borderColorConfigs.forEach((cfg) => {
+    const btn = el(cfg.btnId);
+    const wrap = el(cfg.wrapId);
+    const pickerEl = el(cfg.pickerId);
+    const resetBtn = el(cfg.resetId);
+    const initialColors = getEffectiveBorderColors();
+
+    const ctrl = mountColorPicker({
+      container: pickerEl,
+      initialHex: initialColors[cfg.colorKey],
+      labelPrefix: cfg.labelPrefix,
+      onChange: (hex) => {
+        state[cfg.stateKey] = hex;
+        syncBorderColorControls();
+        applyBorderColors();
+        saveSettings();
+      }
+    });
+    cfg.assignCtrl(ctrl);
+
+    btn?.addEventListener('click', () => {
+      const opening = wrap.hidden;
+      borderColorConfigs.forEach((other) => {
+        const otherWrap = el(other.wrapId);
+        const otherBtn = el(other.btnId);
+        if (otherWrap) otherWrap.hidden = true;
+        if (otherBtn) otherBtn.setAttribute('aria-expanded', 'false');
+      });
+      if (opening) {
+        if (wrap) wrap.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+        syncBorderColorControls();
+      }
+    });
+
+    resetBtn?.addEventListener('click', () => {
+      state[cfg.stateKey] = null;
+      syncBorderColorControls();
+      applyBorderColors();
+      saveSettings();
+    });
   });
 
   el('toggle-golan-1923').addEventListener('change', (e) => {
@@ -1219,7 +1093,7 @@ function initControls() {
   lineCustomOpt.textContent = 'Custom...';
   lineColorSel.appendChild(lineCustomOpt);
 
-  lineColorPickerCtrl = createCartographicColorPicker({
+  lineColorPickerCtrl = mountColorPicker({
     container: lineCustomPicker,
     initialHex: state.customLineColor,
     labelPrefix: 'Line',
@@ -1249,7 +1123,7 @@ function initControls() {
   zoneCustomOpt.textContent = 'Custom...';
   zoneStyleSel.appendChild(zoneCustomOpt);
 
-  zoneColorPickerCtrl = createCartographicColorPicker({
+  zoneColorPickerCtrl = mountColorPicker({
     container: zoneCustomPicker,
     initialHex: state.customZoneColor,
     labelPrefix: 'Zone fill',
@@ -1453,11 +1327,6 @@ function initControls() {
     });
   });
 
-  el('export-include-credit').addEventListener('change', (e) => {
-    state.exportIncludeCredit = e.target.checked;
-    saveSettings();
-  });
-
   el('export-confirm-btn').addEventListener('click', runExport);
 
   // Keyboard Escape handler
@@ -1513,7 +1382,7 @@ function applyDisputedBorderStyle() {
   }
 
   map.setLayoutProperty('boundary-disputed', 'visibility', 'visible');
-  map.setPaintProperty('boundary-disputed', 'line-color', cfg.color || p.boundaryAdmin2);
+  map.setPaintProperty('boundary-disputed', 'line-color', state.disputedBorderColor || cfg.color || p.boundaryAdmin2);
   map.setPaintProperty('boundary-disputed', 'line-width', [
     'interpolate', ['linear'], ['zoom'],
     5, 1.15 * cfg.widthMul,
@@ -1547,6 +1416,7 @@ function applyPalette(paletteId) {
   el('grid-color-select').value = p.defaultGridColor;
 
   el('artboard').style.background = p.background;
+  syncBorderColorControls();
   applyOverlaysUI();
 
   if (map) {
@@ -1555,9 +1425,11 @@ function applyPalette(paletteId) {
       showRivers: state.showRivers,
       showRoads: state.showRoads,
       showAdmin4: state.showAdmin4,
+      admin4Color: state.admin4Color,
       showUrban: state.showUrban,
       terrainStrength: state.terrainStrength,
-      disputedBorderStyle: state.disputedBorderStyle
+      disputedBorderStyle: state.disputedBorderStyle,
+      disputedBorderColor: state.disputedBorderColor
     });
     styleReady = false;
     map.setStyle(style, { diff: false });
@@ -1609,7 +1481,9 @@ function syncConditionalControls() {
 function applyOverlaysUI() {
   const p = getPalette();
   syncConditionalControls();
-  el('paper-overlay').style.opacity = String(state.paperOpacity);
+  const paperEl = el('paper-overlay');
+  paperEl.style.opacity = String(state.paperOpacity);
+  paperEl.style.display = state.paperOpacity > 0 ? '' : 'none';
   el('grid-canvas').classList.toggle('is-hidden', !state.showGrid);
   el('vignette-overlay').style.background = p.vignetteStrength > 0
     ? `radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 56%, rgba(60,42,20,${p.vignetteStrength}) 100%)`
@@ -1661,9 +1535,25 @@ function applyArtboardSize() {
   if (map) {
     requestAnimationFrame(() => {
       map.resize();
+      const canvas = map.getCanvas();
+      cachedArtboardW = canvas.clientWidth;
+      cachedArtboardH = canvas.clientHeight;
       scheduleOverlayUpdate(true);
     });
+  } else {
+    cachedArtboardW = artboard.clientWidth;
+    cachedArtboardH = artboard.clientHeight;
   }
+}
+
+function getCachedArtboardSize() {
+  if (cachedArtboardW > 0 && cachedArtboardH > 0) {
+    return { w: cachedArtboardW, h: cachedArtboardH };
+  }
+  const rect = el('artboard').getBoundingClientRect();
+  cachedArtboardW = Math.max(1, Math.round(rect.width));
+  cachedArtboardH = Math.max(1, Math.round(rect.height));
+  return { w: cachedArtboardW, h: cachedArtboardH };
 }
 
 function scheduleOverlayUpdate(full = true) {
@@ -1689,20 +1579,22 @@ function scheduleOverlayUpdate(full = true) {
 }
 
 function renderGrid() {
-  const canvas = el('grid-canvas');
+  if (!cachedGridCanvas) cachedGridCanvas = el('grid-canvas');
+  const canvas = cachedGridCanvas;
   if (!canvas || !map || !state.showGrid) return;
 
-  const rect = el('artboard').getBoundingClientRect();
+  const { w, h } = getCachedArtboardSize();
   const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(1, Math.round(rect.width));
-  const h = Math.max(1, Math.round(rect.height));
+  const targetW = Math.round(w * dpr);
+  const targetH = Math.round(h * dpr);
 
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
   }
 
-  const ctx = canvas.getContext('2d');
+  if (!cachedGridCtx) cachedGridCtx = canvas.getContext('2d');
+  const ctx = cachedGridCtx;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
@@ -1722,30 +1614,42 @@ function renderGrid() {
 
 function renderInset() {
   if (!map || !state.showInset) return;
-  const canvas = el('inset-canvas');
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  drawInsetLocator(ctx, 0, 0, canvas.width, canvas.height, map.getBounds(), getPalette(), state.fontFamily);
+  if (!cachedInsetCanvas) cachedInsetCanvas = el('inset-canvas');
+  if (!cachedInsetCtx && cachedInsetCanvas) cachedInsetCtx = cachedInsetCanvas.getContext('2d');
+  if (!cachedInsetCanvas || !cachedInsetCtx) return;
+  drawInsetLocator(
+    cachedInsetCtx,
+    0,
+    0,
+    cachedInsetCanvas.width,
+    cachedInsetCanvas.height,
+    map.getBounds(),
+    getPalette(),
+    state.fontFamily
+  );
 }
 
 function renderCompass() {
   if (!map) return;
   const bearing = Math.round(-map.getBearing()) || 0;
   if (bearing === lastCompassBearing) return;
-  const svg = el('compass-rose')?.querySelector('svg');
-  if (!svg) return;
+  if (!cachedCompassSvg) cachedCompassSvg = el('compass-rose')?.querySelector('svg') || null;
+  if (!cachedCompassSvg) return;
   lastCompassBearing = bearing;
-  svg.style.transform = `rotate(${bearing}deg)`;
+  cachedCompassSvg.style.transform = `rotate(${bearing}deg)`;
 }
 
 function renderScaleBar() {
   if (!map || !state.showScale) return;
-  const sb = computeScaleBar(map);
+  const { h } = getCachedArtboardSize();
+  const sb = computeScaleBar(map, h);
   if (sb.km === lastScaleKm && sb.px === lastScalePx) return;
   lastScaleKm = sb.km;
   lastScalePx = sb.px;
-  el('scale-km-label').textContent = `${sb.km} km`;
-  el('scale-bar-line').style.width = `${sb.px}px`;
+  if (!cachedScaleKmLabel) cachedScaleKmLabel = el('scale-km-label');
+  if (!cachedScaleBarLine) cachedScaleBarLine = el('scale-bar-line');
+  if (cachedScaleKmLabel) cachedScaleKmLabel.textContent = `${sb.km} km`;
+  if (cachedScaleBarLine) cachedScaleBarLine.style.width = `${sb.px}px`;
 }
 
 function rebuildLabelNodes() {
@@ -1774,12 +1678,11 @@ function rebuildLabelNodes() {
   // Build hidden-label hitboxes (never participate in collision)
   for (const lbl of hiddenLabels) {
     const node = document.createElement('div');
-    node.className = 'map-label-node is-hidden-hitbox';
+    node.className = 'map-label-node is-hidden-hitbox is-culled';
     const labelWeight = lbl.type === 'water' ? 400 : (fontMeta?.weight || 700);
     node.style.fontFamily = `"${state.fontFamily}", "Amiri", "Noto Naskh Arabic", sans-serif`;
     node.style.fontWeight = String(labelWeight);
     node.style.transform = 'translate3d(0px, 0px, 0) translate(-50%, -50%)';
-    node.style.display = 'none';
     const plainText = lbl.text.replace(/\n/g, ' ');
     node.title = `Hidden: ${plainText} (click to show)`;
     node.setAttribute('aria-label', `Show hidden label ${plainText}`);
@@ -1825,7 +1728,7 @@ function rebuildLabelNodes() {
     if (lbl.type === 'city') {
       node.innerHTML = `<span></span><span class="city-dot" aria-hidden="true"></span>`;
       node.firstChild.textContent = lbl.text;
-    } else if (lbl.type === 'peak') {
+    } else if (lbl.type === 'peak' && lbl.id !== 'r-hermon') {
       node.innerHTML = `<span class="peak-tri" aria-hidden="true"></span><span></span>`;
       node.lastChild.textContent = lbl.text;
     } else {
@@ -1852,9 +1755,7 @@ function rebuildLabelNodes() {
 
 function positionLabels() {
   if (!map) return;
-  const canvas = map.getCanvas();
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
+  const { w, h } = getCachedArtboardSize();
   const margin = 80;
 
   // Position hidden-label hitboxes (no collision)
@@ -1862,13 +1763,13 @@ function positionLabels() {
     const pt = map.project([entry.lbl.lng, entry.lbl.lat]);
     if (pt.x < -margin || pt.y < -margin || pt.x > w + margin || pt.y > h + margin) {
       if (entry.shown) {
-        entry.node.style.display = 'none';
+        entry.node.classList.add('is-culled');
         entry.shown = false;
       }
       continue;
     }
     if (!entry.shown) {
-      entry.node.style.display = '';
+      entry.node.classList.remove('is-culled');
       entry.shown = true;
     }
     if (
@@ -1891,7 +1792,7 @@ function positionLabels() {
     const pt = map.project([entry.lbl.lng, entry.lbl.lat]);
     if (pt.x < -margin || pt.y < -margin || pt.x > w + margin || pt.y > h + margin) {
       if (entry.shown) {
-        entry.node.style.display = 'none';
+        entry.node.classList.add('is-culled');
         entry.shown = false;
       }
       continue;
@@ -1908,7 +1809,7 @@ function positionLabels() {
 
     if (acceptedBoxes.some((accepted) => boxesOverlap(box, accepted, collisionPad))) {
       if (entry.shown) {
-        entry.node.style.display = 'none';
+        entry.node.classList.add('is-culled');
         entry.shown = false;
       }
       continue;
@@ -1916,7 +1817,7 @@ function positionLabels() {
 
     acceptedBoxes.push(box);
     if (!entry.shown) {
-      entry.node.style.display = '';
+      entry.node.classList.remove('is-culled');
       entry.shown = true;
     }
     if (
@@ -1948,13 +1849,13 @@ document.addEventListener('pointerdown', (e) => {
     rightDownY = e.clientY;
     rightDragged = false;
   }
-}, true);
+}, { capture: true, passive: true });
 
 document.addEventListener('pointermove', (e) => {
   if ((e.buttons & 2) && Math.hypot(e.clientX - rightDownX, e.clientY - rightDownY) > 4) {
     rightDragged = true;
   }
-}, true);
+}, { capture: true, passive: true });
 
 function attachHiddenHitboxHandlers(node, lbl) {
   const show = (e) => {
@@ -2160,6 +2061,8 @@ function ensureCustomSourcesAndLayers() {
     map.addSource('ne-undof-bravo', { type: 'geojson', data: GOLAN_1974_BRAVO });
   }
 
+  const borderColors = getEffectiveBorderColors();
+
   if (!map.getLayer('ne-undof-zone-fill')) {
     map.addLayer({
       id: 'ne-undof-zone-fill',
@@ -2167,12 +2070,13 @@ function ensureCustomSourcesAndLayers() {
       source: 'ne-undof-zone',
       layout: { visibility: state.showUndofZone ? 'visible' : 'none' },
       paint: {
-        'fill-color': '#5F849E',
+        'fill-color': borderColors.undofFill,
         'fill-opacity': 0.34
       }
     });
   } else {
     map.setLayoutProperty('ne-undof-zone-fill', 'visibility', state.showUndofZone ? 'visible' : 'none');
+    map.setPaintProperty('ne-undof-zone-fill', 'fill-color', borderColors.undofFill);
   }
 
   if (!map.getLayer('ne-undof-alpha-line')) {
@@ -2182,13 +2086,14 @@ function ensureCustomSourcesAndLayers() {
       source: 'ne-undof-alpha',
       layout: { visibility: state.showUndofZone ? 'visible' : 'none', 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': '#3B5C73',
+        'line-color': borderColors.undofLine,
         'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.9, 8, 1.4, 11, 1.8],
         'line-dasharray': [3, 2]
       }
     });
   } else {
     map.setLayoutProperty('ne-undof-alpha-line', 'visibility', state.showUndofZone ? 'visible' : 'none');
+    map.setPaintProperty('ne-undof-alpha-line', 'line-color', borderColors.undofLine);
   }
 
   if (!map.getLayer('ne-undof-bravo-line')) {
@@ -2198,13 +2103,14 @@ function ensureCustomSourcesAndLayers() {
       source: 'ne-undof-bravo',
       layout: { visibility: state.showUndofZone ? 'visible' : 'none', 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': '#3B5C73',
+        'line-color': borderColors.undofLine,
         'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.9, 8, 1.4, 11, 1.8],
         'line-dasharray': [3, 2]
       }
     });
   } else {
     map.setLayoutProperty('ne-undof-bravo-line', 'visibility', state.showUndofZone ? 'visible' : 'none');
+    map.setPaintProperty('ne-undof-bravo-line', 'line-color', borderColors.undofLine);
   }
 
   if (!map.getLayer('ne-golan-1923-line')) {
@@ -2214,15 +2120,17 @@ function ensureCustomSourcesAndLayers() {
       source: 'ne-golan-1923',
       layout: { visibility: state.showGolan1923 ? 'visible' : 'none', 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': p.boundaryAdmin2,
+        'line-color': borderColors.golan1923,
         'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.05, 8, 1.55, 11, 2.0],
         'line-opacity': 0.92
       }
     });
   } else {
     map.setLayoutProperty('ne-golan-1923-line', 'visibility', state.showGolan1923 ? 'visible' : 'none');
-    map.setPaintProperty('ne-golan-1923-line', 'line-color', p.boundaryAdmin2);
+    map.setPaintProperty('ne-golan-1923-line', 'line-color', borderColors.golan1923);
   }
+
+  applyBorderColors();
 
   if (!map.getSource('custom-overlays')) {
     map.addSource('custom-overlays', {
@@ -2773,14 +2681,12 @@ async function runExport() {
   btn.disabled = true;
   btn.textContent = 'Exporting...';
   try {
-    const includeCredit = el('export-include-credit').checked;
     const filename = `levant-map-${state.regionId}-${state.paletteId}-${state.exportScale}x.png`;
     const result = await exportMapToPNG({
       map,
       state,
       palette: getPalette(),
       scale: state.exportScale,
-      includeCredit,
       filename
     });
     closeExportModal();
@@ -2813,9 +2719,11 @@ function initMap() {
       showRivers: state.showRivers,
       showRoads: state.showRoads,
       showAdmin4: state.showAdmin4,
+      admin4Color: state.admin4Color,
       showUrban: state.showUrban,
       terrainStrength: state.terrainStrength,
-      disputedBorderStyle: state.disputedBorderStyle
+      disputedBorderStyle: state.disputedBorderStyle,
+      disputedBorderColor: state.disputedBorderColor
     }),
     center: initialCenter,
     zoom: initialZoom,
@@ -2882,6 +2790,9 @@ function initMap() {
   });
 
   map.on('resize', () => {
+    const canvas = map.getCanvas();
+    cachedArtboardW = canvas.clientWidth;
+    cachedArtboardH = canvas.clientHeight;
     scheduleOverlayUpdate(true);
   });
 

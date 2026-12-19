@@ -131,26 +131,89 @@
           <section id="panel-layers" role="tabpanel" hidden>
             <div class="panel-section">
               <h2 class="section-heading">Borders & Disputed Lines</h2>
-              <label class="toggle-row" for="toggle-golan-disputed">
-                <span>Show Golan / disputed border</span>
-                <input id="toggle-golan-disputed" type="checkbox" checked />
-              </label>
+              <div class="border-control-row">
+                <label class="toggle-row" for="toggle-golan-disputed">
+                  <span>Show Golan / disputed border</span>
+                  <input id="toggle-golan-disputed" type="checkbox" checked />
+                </label>
+                <button id="disputed-color-btn" class="border-color-btn" type="button" aria-expanded="false"
+                  aria-controls="disputed-color-picker" aria-label="Change Golan / disputed border color"
+                  title="Change border color">
+                  <span id="disputed-color-swatch" class="border-color-swatch"></span>
+                </button>
+              </div>
+              <div id="disputed-color-picker-wrap" class="border-picker-wrap" hidden>
+                <div class="border-picker-header">
+                  <span>Golan / disputed color</span>
+                  <button id="disputed-color-reset" class="label-icon-btn" type="button">Reset</button>
+                </div>
+                <div id="disputed-color-picker" class="custom-color-picker"
+                  aria-label="Golan / disputed border color picker"></div>
+              </div>
               <div id="disputed-style-field" class="field" style="margin-top: 2px; margin-bottom: 10px;">
                 <label class="field-label" for="disputed-border-select">Golan border line style</label>
                 <select id="disputed-border-select" class="select"></select>
               </div>
-              <label class="toggle-row" for="toggle-golan-1923">
-                <span>1923 line (east shore of Tiberias)</span>
-                <input id="toggle-golan-1923" type="checkbox" checked />
-              </label>
-              <label class="toggle-row" for="toggle-undof-zone">
-                <span>1974 UNDOF buffer zone</span>
-                <input id="toggle-undof-zone" type="checkbox" />
-              </label>
-              <label class="toggle-row" for="toggle-admin4">
-                <span>Governorate / region lines</span>
-                <input id="toggle-admin4" type="checkbox" checked />
-              </label>
+
+              <div class="border-control-row">
+                <label class="toggle-row" for="toggle-golan-1923">
+                  <span>1923 line (east shore of Tiberias)</span>
+                  <input id="toggle-golan-1923" type="checkbox" checked />
+                </label>
+                <button id="golan-1923-color-btn" class="border-color-btn" type="button" aria-expanded="false"
+                  aria-controls="golan-1923-color-picker" aria-label="Change 1923 line color"
+                  title="Change line color">
+                  <span id="golan-1923-color-swatch" class="border-color-swatch"></span>
+                </button>
+              </div>
+              <div id="golan-1923-color-picker-wrap" class="border-picker-wrap" hidden>
+                <div class="border-picker-header">
+                  <span>1923 line color</span>
+                  <button id="golan-1923-color-reset" class="label-icon-btn" type="button">Reset</button>
+                </div>
+                <div id="golan-1923-color-picker" class="custom-color-picker"
+                  aria-label="1923 line color picker"></div>
+              </div>
+
+              <div class="border-control-row">
+                <label class="toggle-row" for="toggle-undof-zone">
+                  <span>1974 UNDOF buffer zone</span>
+                  <input id="toggle-undof-zone" type="checkbox" />
+                </label>
+                <button id="undof-zone-color-btn" class="border-color-btn" type="button" aria-expanded="false"
+                  aria-controls="undof-zone-color-picker" aria-label="Change 1974 UNDOF buffer zone color"
+                  title="Change zone color">
+                  <span id="undof-zone-color-swatch" class="border-color-swatch"></span>
+                </button>
+              </div>
+              <div id="undof-zone-color-picker-wrap" class="border-picker-wrap" hidden>
+                <div class="border-picker-header">
+                  <span>UNDOF buffer zone color</span>
+                  <button id="undof-zone-color-reset" class="label-icon-btn" type="button">Reset</button>
+                </div>
+                <div id="undof-zone-color-picker" class="custom-color-picker"
+                  aria-label="1974 UNDOF buffer zone color picker"></div>
+              </div>
+
+              <div class="border-control-row">
+                <label class="toggle-row" for="toggle-admin4">
+                  <span>Governorate / region lines</span>
+                  <input id="toggle-admin4" type="checkbox" checked />
+                </label>
+                <button id="admin4-color-btn" class="border-color-btn" type="button" aria-expanded="false"
+                  aria-controls="admin4-color-picker" aria-label="Change governorate / region lines color"
+                  title="Change line color">
+                  <span id="admin4-color-swatch" class="border-color-swatch"></span>
+                </button>
+              </div>
+              <div id="admin4-color-picker-wrap" class="border-picker-wrap" hidden>
+                <div class="border-picker-header">
+                  <span>Governorate / region color</span>
+                  <button id="admin4-color-reset" class="label-icon-btn" type="button">Reset</button>
+                </div>
+                <div id="admin4-color-picker" class="custom-color-picker"
+                  aria-label="Governorate / region lines color picker"></div>
+              </div>
             </div>
 
             <div class="panel-section">
@@ -440,11 +503,6 @@
           <span>Print / poster</span>
         </button>
       </div>
-
-      <label class="toggle-row" for="export-include-credit">
-        <span>Include small data attribution credit</span>
-        <input id="export-include-credit" type="checkbox" />
-      </label>
 
       <div id="export-size-preview" style="font-size: 11.5px; color: var(--ink-muted); margin-top: 4px;"></div>
 

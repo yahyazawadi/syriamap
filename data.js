@@ -308,7 +308,7 @@ export function buildMapLibreStyle(paletteId, options = {}) {
 
   const disputedVisible = disputedMode !== 'hidden' ? 'visible' : 'none';
   const disputedPaint = {
-    'line-color': disputedCfg.color || p.boundaryAdmin2,
+    'line-color': options.disputedBorderColor || disputedCfg.color || p.boundaryAdmin2,
     'line-width': [
       'interpolate', ['linear'], ['zoom'],
       5, 1.15 * disputedCfg.widthMul,
@@ -548,7 +548,7 @@ export function buildMapLibreStyle(paletteId, options = {}) {
           'line-join': 'round'
         },
         paint: {
-          'line-color': p.boundaryAdmin4,
+          'line-color': options.admin4Color || p.boundaryAdmin4,
           'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 0.85],
           'line-dasharray': [3, 2],
           'line-opacity': 0.55

@@ -113,10 +113,10 @@ export function getPaperTextureDataUrl() {
   return cachedPaperDataUrl;
 }
 
-export function computeScaleBar(map) {
+export function computeScaleBar(map, cachedHeight = null) {
   const center = map.getCenter();
   const maxWidthPx = 110;
-  const y = map.getCanvas().clientHeight / 2;
+  const y = (cachedHeight !== null ? cachedHeight : map.getCanvas().clientHeight) / 2;
   const p1 = map.unproject([10, y]);
   const p2 = map.unproject([10 + maxWidthPx, y]);
   const distMeters = haversineMeters(p1.lat, p1.lng, p2.lat, p2.lng);
@@ -200,8 +200,11 @@ export function drawCoordinateGrid(ctx, width, height, map, options = {}, scale 
   const maxLng = east + step;
   const minLat = south - step;
   const maxLat = north + step;
-  const samples = 16;
-  const showEdgeLabels = Boolean(options.showLabels) && Math.abs(map.getPitch()) <= 10;
+  const pitch = map.getPitch();
+  const bearing = map.getBearing();
+  // In Web Mercator with zero pitch and zero bearing, meridians and parallels are exact straight lines.
+  const samples = (Math.abs(pitch) <= 0.5 && Math.abs(bearing) <= 0.1) ? 1 : 16;
+  const showEdgeLabels = Boolean(options.showLabels) && Math.abs(pitch) <= 10;
   const cornerMargin = 24 * scale;
   const formatDeg = (val, suffix) => {
     const str = val.toFixed(step < 1 ? 2 : 0).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
@@ -441,7 +444,6 @@ export async function exportMapToPNG({
   state,
   palette,
   scale = 2,
-  includeCredit = true,
   filename = 'levant-map.png'
 }) {
   if (document.fonts && document.fonts.ready) {
@@ -596,7 +598,7 @@ export async function exportMapToPNG({
         top: py - lineHeight / 2,
         bottom: py + lineHeight / 2
       };
-    } else if (label.type === 'peak') {
+    } else if (label.type === 'peak' && label.id !== 'r-hermon') {
       triSize = 4 * scale;
       const maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
       const startY = py - totalH / 2 + lineHeight / 2;
@@ -650,7 +652,7 @@ export async function exportMapToPNG({
         ctx.fillStyle = color;
         ctx.fillText(lines[0], px, py);
       }
-    } else if (label.type === 'peak') {
+    } else if (label.type === 'peak' && label.id !== 'r-hermon') {
       const startY = py - totalH / 2 + lineHeight / 2;
 
       lines.forEach((line, idx) => {
@@ -748,24 +750,6 @@ export async function exportMapToPNG({
     ctx.strokeRect(sx + padX, barY, sw, 4.5 * scale);
     ctx.fillStyle = '#2D241B';
     ctx.fillRect(sx + padX, barY, sw / 2, 4.5 * scale);
-    ctx.restore();
-  }
-
-  // 10. Attribution credit line
-  if (includeCredit) {
-    const text = 'Data: OpenFreeMap (OSM), AWS Open Data Terrain';
-    ctx.save();
-    ctx.font = `500 ${Math.round(9 * scale)}px "IBM Plex Sans", sans-serif`;
-    const tw = ctx.measureText(text).width + 12 * scale;
-    const th = 14 * scale;
-    const tx = (outW - tw) / 2;
-    const ty = outH - th - 10 * scale;
-    ctx.fillStyle = 'rgba(244, 236, 218, 0.78)';
-    ctx.fillRect(tx, ty, tw, th);
-    ctx.fillStyle = 'rgba(45, 36, 27, 0.85)';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, outW / 2, ty + th / 2);
     ctx.restore();
   }
 

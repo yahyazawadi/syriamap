@@ -307,6 +307,7 @@ select:disabled {
   flex-direction: column;
   min-height: 0;
   z-index: 20;
+  contain: layout style;
 }
 
 .tab-bar {
@@ -342,6 +343,8 @@ select:disabled {
 .sidebar-body {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 14px;
 }
 
@@ -435,6 +438,67 @@ select:disabled {
 
 .custom-color-picker[hidden] {
   display: none;
+}
+
+.border-control-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.border-control-row .toggle-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.border-color-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 2px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, transform 0.1s ease;
+}
+
+.border-color-btn:hover,
+.border-color-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+
+.border-color-swatch {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  border: 1px solid rgba(42, 33, 23, 0.22);
+}
+
+.border-picker-wrap {
+  margin: 2px 0 10px;
+}
+
+.border-picker-wrap[hidden] {
+  display: none;
+}
+
+.border-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+.border-picker-wrap .custom-color-picker {
+  margin: 0;
 }
 
 @keyframes pickerReveal {
@@ -793,6 +857,8 @@ select:disabled {
   gap: 4px;
   max-height: 290px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding-right: 2px;
 }
 
@@ -983,6 +1049,7 @@ select:disabled {
   background: #E8DAB8;
   box-shadow: var(--shadow-artboard);
   overflow: hidden;
+  contain: layout style;
 }
 
 #map {
@@ -1000,6 +1067,7 @@ select:disabled {
   height: 100%;
   pointer-events: none;
   z-index: 4;
+  contain: strict;
 }
 
 .grid-overlay.is-hidden {
@@ -1015,6 +1083,9 @@ select:disabled {
   mix-blend-mode: multiply;
   background-size: 320px 320px;
   background-repeat: repeat;
+  contain: strict;
+  will-change: opacity;
+  transform: translateZ(0);
 }
 
 .vignette-overlay {
@@ -1022,6 +1093,7 @@ select:disabled {
   inset: 0;
   pointer-events: none;
   z-index: 6;
+  contain: strict;
 }
 
 .fold-overlay {
@@ -1060,6 +1132,7 @@ select:disabled {
   z-index: 8;
   pointer-events: none;
   overflow: hidden;
+  contain: strict;
 }
 
 .artboard.is-interaction-mode .map-label-node {
@@ -1087,6 +1160,13 @@ select:disabled {
   border-radius: 2px;
   border: 1px solid transparent;
   transition: border-color 0.1s ease;
+  will-change: transform;
+  contain: layout style;
+}
+
+.map-label-node.is-culled {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .map-label-node:hover {
@@ -1208,6 +1288,7 @@ select:disabled {
   background: #C2DEE8;
   box-shadow: 0 2px 8px rgba(35, 31, 26, 0.25);
   overflow: hidden;
+  contain: strict;
 }
 
 .inset-locator.pos-left {
