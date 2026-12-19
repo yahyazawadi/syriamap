@@ -1520,8 +1520,6 @@ function applyPalette(paletteId) {
     card.setAttribute('aria-pressed', card.dataset.palette === paletteId ? 'true' : 'false');
   });
 
-  state.fontFamily = p.defaultFont;
-  el('font-select').value = p.defaultFont;
   state.paperOpacity = p.paperOpacity;
   el('paper-opacity').value = Math.round(p.paperOpacity * 100);
   el('paper-opacity-val').textContent = `${Math.round(p.paperOpacity * 100)}%`;
