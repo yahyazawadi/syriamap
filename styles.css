@@ -340,6 +340,20 @@ select:disabled {
   background: var(--bg-panel);
 }
 
+.tab-btn:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.tab-btn:focus-visible {
+  outline: none;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.tab-btn[aria-selected="true"]:focus-visible {
+  color: var(--accent);
+}
+
 .sidebar-body {
   flex: 1;
   overflow-y: auto;
