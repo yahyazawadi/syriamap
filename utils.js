@@ -104,7 +104,8 @@ export function hexToRgba(hex, alpha = 1) {
 const MAJOR_WATER_IDS = new Set([
   'w-med', 'w-deadsea', 'w-assad', 'w-euphrates',
   'w-redsea', 'w-blacksea', 'w-persian-gulf', 'w-gulf-oman',
-  'w-arabian-sea', 'w-gulf-aden', 'w-caspian'
+  'w-arabian-sea', 'w-gulf-aden', 'w-caspian',
+  'w-atlantic', 'w-indian-ocean', 'w-nasser'
 ]);
 const MAJOR_CITY_IDS = new Set([
   't-damascus', 't-beirut', 't-amman', 't-cairo',
