@@ -1858,7 +1858,12 @@ function positionLabels() {
       entry.node.style.display = '';
       entry.shown = true;
     }
-    if (Math.abs(pt.x - entry.lastX) > 0.05 || Math.abs(pt.y - entry.lastY) > 0.05) {
+    if (
+      !Number.isFinite(entry.lastX) ||
+      !Number.isFinite(entry.lastY) ||
+      Math.abs(pt.x - entry.lastX) > 0.05 ||
+      Math.abs(pt.y - entry.lastY) > 0.05
+    ) {
       entry.lastX = pt.x;
       entry.lastY = pt.y;
       entry.node.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0) translate(-50%, -50%)`;
@@ -1901,7 +1906,12 @@ function positionLabels() {
       entry.node.style.display = '';
       entry.shown = true;
     }
-    if (Math.abs(pt.x - entry.lastX) > 0.05 || Math.abs(pt.y - entry.lastY) > 0.05) {
+    if (
+      !Number.isFinite(entry.lastX) ||
+      !Number.isFinite(entry.lastY) ||
+      Math.abs(pt.x - entry.lastX) > 0.05 ||
+      Math.abs(pt.y - entry.lastY) > 0.05
+    ) {
       entry.lastX = pt.x;
       entry.lastY = pt.y;
       entry.node.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0) translate(-50%, -50%)`;

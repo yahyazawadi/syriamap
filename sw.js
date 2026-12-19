@@ -1,4 +1,4 @@
-const APP_CACHE = 'levant-app-v1';
+const APP_CACHE = 'levant-app-v2';
 const TILE_CACHE = 'levant-tiles-v1';
 const STATIC_CDN_CACHE = 'levant-cdn-v1';
 const CURRENT_CACHES = new Set([APP_CACHE, TILE_CACHE, STATIC_CDN_CACHE]);
@@ -122,6 +122,29 @@ async function cacheFirst(request, cacheName, options = {}) {
   }
 }
 
+async function networkFirst(request, cacheName) {
+  const cache = await caches.open(cacheName);
+  try {
+    const response = await fetch(request);
+    if (isCacheableResponse(response)) {
+      cache.put(request, response.clone()).catch(() => {
+        // Ignore quota or transient cache write errors.
+      });
+    }
+    return response;
+  } catch {
+    const cached = await cache.match(request);
+    if (cached) {
+      return cached;
+    }
+    if (request.mode === 'navigate') {
+      const fallback = await cache.match('./index.html');
+      if (fallback) return fallback;
+    }
+    return new Response('', { status: 504, statusText: 'Offline' });
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -135,7 +158,11 @@ self.addEventListener('fetch', (event) => {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
   if (url.origin === self.location.origin) {
-    event.respondWith(cacheFirst(request, APP_CACHE));
+    if (url.pathname.endsWith('/fonts/majalla.ttf') || url.pathname === '/fonts/majalla.ttf') {
+      event.respondWith(cacheFirst(request, APP_CACHE));
+      return;
+    }
+    event.respondWith(networkFirst(request, APP_CACHE));
     return;
   }
 
