@@ -291,9 +291,18 @@
                   <select id="draw-line-color" class="select"></select>
                 </div>
               </div>
+              <div id="draw-line-custom-picker" class="custom-color-picker" aria-label="Custom line color picker" hidden></div>
               <div class="field">
                 <label class="field-label" for="draw-zone-style">Zone fill style</label>
                 <select id="draw-zone-style" class="select"></select>
+              </div>
+              <div id="draw-zone-custom-picker" class="custom-color-picker" aria-label="Custom zone fill color picker" hidden></div>
+              <div class="field">
+                <label class="field-label" for="draw-zone-opacity">
+                  <span>Zone fill opacity</span>
+                  <span id="draw-zone-opacity-val" class="field-value">34%</span>
+                </label>
+                <input id="draw-zone-opacity" class="range" type="range" min="5" max="90" value="34" />
               </div>
               <div class="row-2" style="margin-top: 10px;">
                 <button id="start-draw-line-btn" class="btn btn-sm" type="button">Draw Line</button>
@@ -311,6 +320,13 @@
                 <button id="clear-overlays-btn" class="label-icon-btn" type="button">Clear all</button>
               </h2>
               <div id="overlay-list" class="feature-list"></div>
+            </div>
+
+            <div class="panel-section">
+              <h2 class="section-heading">
+                <span>Saved Shapes</span>
+              </h2>
+              <div id="saved-shapes-list" class="feature-list" aria-label="Saved shapes library"></div>
             </div>
 
             <!--

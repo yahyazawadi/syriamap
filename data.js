@@ -298,6 +298,7 @@ export const STYLE_PALETTES = {
 export function buildMapLibreStyle(paletteId, options = {}) {
   const p = STYLE_PALETTES[paletteId] || STYLE_PALETTES['os-survey'];
   const showTerrain = Boolean(options.showTerrain);
+  const showRivers = options.showRivers !== false;
   const showRoads = options.showRoads !== false;
   const showAdmin4 = options.showAdmin4 !== false;
   const showUrban = options.showUrban !== false;
@@ -461,6 +462,9 @@ export function buildMapLibreStyle(paletteId, options = {}) {
         source: 'openmaptiles',
         'source-layer': 'waterway',
         filter: ['in', 'class', 'river', 'canal'],
+        layout: {
+          visibility: showRivers ? 'visible' : 'none'
+        },
         paint: {
           'line-color': p.waterLine,
           'line-width': [

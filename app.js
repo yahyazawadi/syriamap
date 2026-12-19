@@ -30,6 +30,67 @@ import {
   boxesOverlap
 } from './utils.js';
 
+const STORAGE_KEY = 'levant_map_studio_state_v1';
+const STORAGE_VERSION = 1;
+const FIVE_YEARS_MS = 5 * 365 * 24 * 60 * 60 * 1000;
+const SAVE_DEBOUNCE_MS = 150;
+
+// Single source of truth for persisted `state` keys.
+// Future settings can be added here and will automatically load/save via saveSettings().
+const PERSISTED_KEYS = [
+  // Topbar
+  'regionId',
+  'aspectId',
+  // Style tab
+  'paletteId',
+  'fontFamily',
+  'paperOpacity',
+  'showTerrain',
+  'terrainStrength',
+  'showFolds',
+  // Lines tab
+  'disputedBorderStyle',
+  'lastDisputedStyle',
+  'showGolan1923',
+  'showUndofZone',
+  'showAdmin4',
+  'showGrid',
+  'gridColor',
+  'gridStep',
+  'showGridLabels',
+  'showRivers',
+  'showRoads',
+  'showUrban',
+  'showFrame',
+  'showInset',
+  'insetPosition',
+  'showCompass',
+  'showScale',
+  // Draw tab
+  'drawLinePattern',
+  'drawLineColor',
+  'customLineColor',
+  'drawZoneStyle',
+  'customZoneColor',
+  'zoneOpacity',
+  'overlays',
+  // Labels
+  'labels',
+  // Export modal
+  'exportScale',
+  'exportIncludeCredit',
+  // Map viewport
+  'center',
+  'zoom',
+  'bearing',
+  'pitch',
+  // Reserved for upcoming features
+  'savedColors',
+  'savedShapes'
+];
+
+const VALID_LABEL_TYPES = new Set(['country', 'region', 'water', 'city', 'peak', 'custom']);
+
 const state = {
   regionId: 'golan-south',
   paletteId: 'os-survey',
@@ -38,6 +99,7 @@ const state = {
   paperOpacity: 0.20,
   terrainStrength: 1.0,
   showTerrain: false,
+  showRivers: true,
   showRoads: true,
   showAdmin4: true,
   showUrban: true,
@@ -48,6 +110,7 @@ const state = {
   gridStep: 'auto',
   showGridLabels: true,
   disputedBorderStyle: 'dotted',
+  lastDisputedStyle: 'dotted',
   showGolan1923: true,
   showUndofZone: false,
   showInset: true,
@@ -55,11 +118,24 @@ const state = {
   showCompass: true,
   showScale: true,
   exportScale: 2,
+  exportIncludeCredit: false,
+  center: null, // [lng, lat]
+  zoom: null,
+  bearing: 0,
+  pitch: 0,
   labels: INITIAL_LABELS.map((l) => ({ ...l })),
   selectedLabelId: null,
   interactionMode: null, // null | 'add-label' | 'draw-line' | 'draw-zone'
   draftCoords: [],
+  drawLinePattern: 'solid',
+  drawLineColor: 'amber',
+  customLineColor: '#B56E2D',
+  drawZoneStyle: 'buffer-slate',
+  customZoneColor: '#5F849E',
+  zoneOpacity: 0.34,
   overlays: [], // { id, name, kind: 'line'|'zone'|'geojson', styleKey, geojson }
+  savedColors: [],
+  savedShapes: [],
   toastTimer: null
 };
 
@@ -67,6 +143,9 @@ let map = null;
 let resizeObserver = null;
 let styleReady = false;
 let baseBannerText = '';
+let saveTimer = null;
+let lineColorPickerCtrl = null;
+let zoneColorPickerCtrl = null;
 
 const el = (id) => document.getElementById(id);
 
@@ -84,15 +163,712 @@ const LINE_COLORS = {
   olive: { label: 'Olive', color: '#5F7347' }
 };
 
+const ATLAS_PIGMENT_SWATCHES = [
+  { hex: '#B56E2D', name: 'Ochre Amber' },
+  { hex: '#A8382B', name: 'Vermilion Crimson' },
+  { hex: '#456D85', name: 'Slate Indigo' },
+  { hex: '#5F7347', name: 'Olive Sage' },
+  { hex: '#8C5A3C', name: 'Burnt Sienna' },
+  { hex: '#6F5A78', name: 'Imperial Plum' },
+  { hex: '#3B6E68', name: 'Levantine Teal' },
+  { hex: '#C9A24B', name: 'Gilded Brass' },
+  { hex: '#2A2117', name: 'Espresso Ink' },
+  { hex: '#7A4F5A', name: 'Damask Rose' }
+];
+
+function normalizeHex(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^#?([0-9a-fA-F]{6})$/);
+  if (!match) return null;
+  return `#${match[1].toUpperCase()}`;
+}
+
+function hexToHsl(hex) {
+  const norm = normalizeHex(hex) || '#B56E2D';
+  const r = parseInt(norm.slice(1, 3), 16) / 255;
+  const g = parseInt(norm.slice(3, 5), 16) / 255;
+  const b = parseInt(norm.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+
+  if (d !== 0) {
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r: h = ((g - b) / d + (g < b ? 6 : 0)); break;
+      case g: h = ((b - r) / d + 2); break;
+      case b: h = ((r - g) / d + 4); break;
+    }
+    h *= 60;
+  }
+
+  return {
+    h: Math.round(h) % 360,
+    s: Math.round(s * 100),
+    l: Math.max(12, Math.min(88, Math.round(l * 100)))
+  };
+}
+
+function hslToHex(h, s, l) {
+  const hh = ((Number(h) % 360) + 360) % 360;
+  const ss = Math.max(0, Math.min(100, Number(s))) / 100;
+  const ll = Math.max(0, Math.min(100, Number(l))) / 100;
+  const c = (1 - Math.abs(2 * ll - 1)) * ss;
+  const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
+  const m = ll - c / 2;
+  let r = 0, g = 0, b = 0;
+
+  if (hh < 60) { r = c; g = x; }
+  else if (hh < 120) { r = x; g = c; }
+  else if (hh < 180) { g = c; b = x; }
+  else if (hh < 240) { g = x; b = c; }
+  else if (hh < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+
+  const toHex = (v) => Math.round((v + m) * 255).toString(16).padStart(2, '0').toUpperCase();
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function refreshSavedColorsUI() {
+  lineColorPickerCtrl?.refreshSavedColors();
+  zoneColorPickerCtrl?.refreshSavedColors();
+}
+
+function createCartographicColorPicker({ container, initialHex, labelPrefix, onChange }) {
+  if (!container) return;
+  let currentHex = normalizeHex(initialHex) || '#B56E2D';
+  let { h, s, l } = hexToHsl(currentHex);
+  let savedSwatchBtns = [];
+
+  const swatchGrid = document.createElement('div');
+  swatchGrid.className = 'atlas-swatches';
+  swatchGrid.setAttribute('role', 'group');
+  swatchGrid.setAttribute('aria-label', `${labelPrefix} pigment swatches`);
+
+  const swatchBtns = ATLAS_PIGMENT_SWATCHES.map((sw) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'atlas-swatch';
+    btn.style.backgroundColor = sw.hex;
+    btn.dataset.hex = sw.hex;
+    btn.setAttribute('aria-label', `${labelPrefix} color ${sw.name} (${sw.hex})`);
+    btn.title = `${sw.name} (${sw.hex})`;
+    btn.addEventListener('click', () => {
+      applyHex(sw.hex, true);
+    });
+    swatchGrid.appendChild(btn);
+    return btn;
+  });
+
+  const slidersWrap = document.createElement('div');
+  slidersWrap.className = 'hsl-sliders';
+
+  function makeSliderRow(label, key, min, max, initialVal, extraClass = '') {
+    const row = document.createElement('div');
+    row.className = 'hsl-row';
+
+    const lbl = document.createElement('span');
+    lbl.className = 'hsl-row-label';
+    lbl.textContent = label;
+
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.className = `hsl-range${extraClass ? ` ${extraClass}` : ''}`;
+    input.min = String(min);
+    input.max = String(max);
+    input.value = String(initialVal);
+    input.setAttribute('aria-label', `${labelPrefix} ${key}`);
+
+    const val = document.createElement('span');
+    val.className = 'hsl-row-val';
+    val.textContent = key === 'hue' ? `${initialVal}°` : `${initialVal}%`;
+
+    row.append(lbl, input, val);
+    slidersWrap.appendChild(row);
+    return { input, val };
+  }
+
+  const hCtrl = makeSliderRow('H', 'hue', 0, 360, h, 'is-hue');
+  const sCtrl = makeSliderRow('S', 'saturation', 0, 100, s);
+  const lCtrl = makeSliderRow('L', 'lightness', 12, 88, l);
+
+  const hexRow = document.createElement('div');
+  hexRow.className = 'color-hex-row';
+
+  const chip = document.createElement('span');
+  chip.className = 'color-preview-chip';
+  chip.setAttribute('aria-hidden', 'true');
+
+  const hexInput = document.createElement('input');
+  hexInput.type = 'text';
+  hexInput.className = 'color-hex-input';
+  hexInput.maxLength = 7;
+  hexInput.spellcheck = false;
+  hexInput.autocomplete = 'off';
+  hexInput.placeholder = '#RRGGBB';
+  hexInput.setAttribute('aria-label', `${labelPrefix} hex color code`);
+
+  const saveColorBtn = document.createElement('button');
+  saveColorBtn.type = 'button';
+  saveColorBtn.className = 'color-save-btn';
+  saveColorBtn.textContent = 'Save color';
+  saveColorBtn.addEventListener('click', () => {
+    const validHex = normalizeHex(hexInput.value);
+    if (!validHex) {
+      hexInput.classList.add('is-invalid');
+      showToast('Enter a valid #RRGGBB hex color first.', true);
+      return;
+    }
+    applyHex(validHex, true, false);
+    const exists = state.savedColors.some((c) => normalizeHex(c) === validHex);
+    if (exists) {
+      showToast(`Color ${validHex} is already saved.`);
+      return;
+    }
+    state.savedColors.push(validHex);
+    saveSettings();
+    refreshSavedColorsUI();
+    showToast(`Saved color ${validHex}.`);
+  });
+
+  hexRow.append(chip, hexInput, saveColorBtn);
+
+  const savedSection = document.createElement('div');
+  savedSection.className = 'saved-colors-section';
+  savedSection.hidden = true;
+
+  const savedLabel = document.createElement('span');
+  savedLabel.className = 'saved-colors-label';
+  savedLabel.textContent = 'Saved colors';
+
+  const savedRow = document.createElement('div');
+  savedRow.className = 'saved-swatches-row';
+  savedRow.setAttribute('role', 'group');
+  savedRow.setAttribute('aria-label', `${labelPrefix} saved colors`);
+
+  savedSection.append(savedLabel, savedRow);
+  container.append(swatchGrid, slidersWrap, hexRow, savedSection);
+
+  function renderSavedColors() {
+    savedRow.innerHTML = '';
+    savedSwatchBtns = [];
+    if (!Array.isArray(state.savedColors) || state.savedColors.length === 0) {
+      savedSection.hidden = true;
+      return;
+    }
+    savedSection.hidden = false;
+    state.savedColors.forEach((rawHex) => {
+      const hex = normalizeHex(rawHex);
+      if (!hex) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'saved-swatch-wrap';
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'saved-swatch-btn';
+      btn.style.backgroundColor = hex;
+      btn.dataset.hex = hex;
+      btn.title = hex;
+      btn.setAttribute('aria-label', `${labelPrefix} saved color ${hex}`);
+      const isActive = hex === currentHex;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      btn.addEventListener('click', () => {
+        applyHex(hex, true);
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'saved-swatch-del';
+      delBtn.textContent = '×';
+      delBtn.title = `Remove ${hex}`;
+      delBtn.setAttribute('aria-label', `Remove saved color ${hex}`);
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.savedColors = state.savedColors.filter((c) => normalizeHex(c) !== hex);
+        saveSettings();
+        refreshSavedColorsUI();
+      });
+
+      wrap.append(btn, delBtn);
+      savedRow.appendChild(wrap);
+      savedSwatchBtns.push(btn);
+    });
+  }
+
+  function syncUI(skipHexInput = false) {
+    chip.style.backgroundColor = currentHex;
+    hCtrl.input.value = String(h);
+    hCtrl.val.textContent = `${h}°`;
+    sCtrl.input.value = String(s);
+    sCtrl.val.textContent = `${s}%`;
+    lCtrl.input.value = String(l);
+    lCtrl.val.textContent = `${l}%`;
+
+    sCtrl.input.style.background = `linear-gradient(to right, hsl(${h}, 0%, ${l}%), hsl(${h}, 100%, ${l}%))`;
+    lCtrl.input.style.background = `linear-gradient(to right, hsl(${h}, ${s}%, 12%), hsl(${h}, ${s}%, 50%), hsl(${h}, ${s}%, 88%))`;
+
+    if (!skipHexInput) {
+      hexInput.value = currentHex;
+      hexInput.classList.remove('is-invalid');
+    }
+
+    swatchBtns.forEach((btn) => {
+      const isActive = btn.dataset.hex === currentHex;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+
+    savedSwatchBtns.forEach((btn) => {
+      const isActive = btn.dataset.hex === currentHex;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+  }
+
+  function applyHex(rawHex, emit = false, skipHexInput = false) {
+    const norm = normalizeHex(rawHex);
+    if (!norm) return false;
+    currentHex = norm;
+    ({ h, s, l } = hexToHsl(currentHex));
+    syncUI(skipHexInput);
+    if (emit && onChange) onChange(currentHex);
+    return true;
+  }
+
+  function handleHslInput() {
+    h = Number(hCtrl.input.value);
+    s = Number(sCtrl.input.value);
+    l = Number(lCtrl.input.value);
+    currentHex = hslToHex(h, s, l);
+    syncUI(false);
+    if (onChange) onChange(currentHex);
+  }
+
+  hCtrl.input.addEventListener('input', handleHslInput);
+  sCtrl.input.addEventListener('input', handleHslInput);
+  lCtrl.input.addEventListener('input', handleHslInput);
+
+  hexInput.addEventListener('input', () => {
+    const raw = hexInput.value.trim();
+    if (!raw) {
+      hexInput.classList.add('is-invalid');
+      return;
+    }
+    const ok = applyHex(raw, true, true);
+    hexInput.classList.toggle('is-invalid', !ok);
+  });
+
+  hexInput.addEventListener('blur', () => {
+    const norm = normalizeHex(hexInput.value);
+    if (norm) {
+      hexInput.value = norm;
+      hexInput.classList.remove('is-invalid');
+    } else {
+      hexInput.value = currentHex;
+      hexInput.classList.remove('is-invalid');
+    }
+  });
+
+  syncUI(false);
+  renderSavedColors();
+  return {
+    setHex: (hex) => applyHex(hex, false, false),
+    refreshSavedColors: renderSavedColors
+  };
+}
+
+function buildPersistedData() {
+  const data = {};
+  for (const key of PERSISTED_KEYS) {
+    data[key] = state[key];
+  }
+  return data;
+}
+
+function writeSettingsToStorage() {
+  try {
+    const now = Date.now();
+    const envelope = {
+      version: STORAGE_VERSION,
+      savedAt: now,
+      expiresAt: now + FIVE_YEARS_MS,
+      data: buildPersistedData()
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
+  } catch {
+    // Ignore quota errors or unavailable storage (e.g., private browsing).
+  }
+}
+
+function saveSettings(immediate = false) {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  if (immediate) {
+    writeSettingsToStorage();
+    return;
+  }
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    writeSettingsToStorage();
+  }, SAVE_DEBOUNCE_MS);
+}
+
+function mergeLabels(savedLabels) {
+  const defaults = INITIAL_LABELS.map((l) => ({ ...l }));
+  if (!Array.isArray(savedLabels)) return defaults;
+
+  const defaultIds = new Set(defaults.map((l) => l.id));
+  const savedById = new Map();
+
+  for (const item of savedLabels) {
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
+    savedById.set(item.id, item);
+  }
+
+  // Apply overrides to built-in labels while preserving newly added defaults.
+  for (const lbl of defaults) {
+    const saved = savedById.get(lbl.id);
+    if (!saved) continue;
+    if (typeof saved.text === 'string') lbl.text = saved.text;
+    if (typeof saved.type === 'string' && VALID_LABEL_TYPES.has(saved.type)) lbl.type = saved.type;
+    if (typeof saved.size === 'number' && Number.isFinite(saved.size)) {
+      lbl.size = Math.max(9, Math.min(38, saved.size));
+    }
+    if (typeof saved.visible === 'boolean') lbl.visible = saved.visible;
+    if (typeof saved.lng === 'number' && Number.isFinite(saved.lng)) lbl.lng = saved.lng;
+    if (typeof saved.lat === 'number' && Number.isFinite(saved.lat)) lbl.lat = saved.lat;
+  }
+
+  // Append user-created labels safely.
+  for (const item of savedLabels) {
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
+    if (!item.id.startsWith('user-') || defaultIds.has(item.id)) continue;
+    if (typeof item.text !== 'string') continue;
+    if (typeof item.lng !== 'number' || !Number.isFinite(item.lng)) continue;
+    if (typeof item.lat !== 'number' || !Number.isFinite(item.lat)) continue;
+
+    defaults.push({
+      id: item.id,
+      text: item.text,
+      lng: item.lng,
+      lat: item.lat,
+      type: (typeof item.type === 'string' && VALID_LABEL_TYPES.has(item.type)) ? item.type : 'custom',
+      size: (typeof item.size === 'number' && Number.isFinite(item.size))
+        ? Math.max(9, Math.min(38, item.size))
+        : 13,
+      visible: typeof item.visible === 'boolean' ? item.visible : true
+    });
+  }
+
+  return defaults;
+}
+
+function loadSettings() {
+  let raw = null;
+  try {
+    raw = window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return false;
+  }
+  if (!raw) return false;
+
+  let envelope;
+  try {
+    envelope = JSON.parse(raw);
+  } catch {
+    return false;
+  }
+
+  if (!envelope || typeof envelope !== 'object') return false;
+  if (envelope.version !== STORAGE_VERSION) return false;
+  if (typeof envelope.expiresAt === 'number' && Date.now() > envelope.expiresAt) {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore removal errors.
+    }
+    return false;
+  }
+
+  const data = envelope.data;
+  if (!data || typeof data !== 'object') return false;
+
+  // Topbar
+  if (typeof data.regionId === 'string' && REGION_PRESETS.some((r) => r.id === data.regionId)) {
+    state.regionId = data.regionId;
+  }
+  if (typeof data.aspectId === 'string' && ASPECT_PRESETS.some((a) => a.id === data.aspectId)) {
+    state.aspectId = data.aspectId;
+  }
+
+  // Style tab
+  if (typeof data.paletteId === 'string' && STYLE_PALETTES[data.paletteId]) {
+    state.paletteId = data.paletteId;
+  }
+  if (typeof data.fontFamily === 'string' && MAP_FONTS.some((f) => f.id === data.fontFamily)) {
+    state.fontFamily = data.fontFamily;
+  }
+  if (typeof data.paperOpacity === 'number' && Number.isFinite(data.paperOpacity)) {
+    state.paperOpacity = Math.max(0, Math.min(0.55, data.paperOpacity));
+  }
+  if (typeof data.showTerrain === 'boolean') state.showTerrain = data.showTerrain;
+  if (typeof data.terrainStrength === 'number' && Number.isFinite(data.terrainStrength)) {
+    state.terrainStrength = Math.max(0.2, Math.min(1.6, data.terrainStrength));
+  }
+  if (typeof data.showFolds === 'boolean') state.showFolds = data.showFolds;
+
+  // Lines tab
+  if (typeof data.disputedBorderStyle === 'string' && DISPUTED_BORDER_STYLES[data.disputedBorderStyle]) {
+    state.disputedBorderStyle = data.disputedBorderStyle;
+  }
+  if (typeof data.lastDisputedStyle === 'string' && DISPUTED_BORDER_STYLES[data.lastDisputedStyle]) {
+    state.lastDisputedStyle = data.lastDisputedStyle === 'hidden' ? 'dotted' : data.lastDisputedStyle;
+  }
+  if (typeof data.showGolan1923 === 'boolean') state.showGolan1923 = data.showGolan1923;
+  if (typeof data.showUndofZone === 'boolean') state.showUndofZone = data.showUndofZone;
+  if (typeof data.showAdmin4 === 'boolean') state.showAdmin4 = data.showAdmin4;
+  if (typeof data.showGrid === 'boolean') state.showGrid = data.showGrid;
+  if (typeof data.gridColor === 'string' && GRID_COLORS[data.gridColor]) {
+    state.gridColor = data.gridColor;
+  }
+  if (typeof data.gridStep === 'string' && ['auto', '0.25', '0.5', '1', '2'].includes(data.gridStep)) {
+    state.gridStep = data.gridStep;
+  }
+  if (typeof data.showGridLabels === 'boolean') state.showGridLabels = data.showGridLabels;
+  if (typeof data.showRivers === 'boolean') state.showRivers = data.showRivers;
+  if (typeof data.showRoads === 'boolean') state.showRoads = data.showRoads;
+  if (typeof data.showUrban === 'boolean') state.showUrban = data.showUrban;
+  if (typeof data.showFrame === 'boolean') state.showFrame = data.showFrame;
+  if (typeof data.showInset === 'boolean') state.showInset = data.showInset;
+  if (data.insetPosition === 'left' || data.insetPosition === 'right') {
+    state.insetPosition = data.insetPosition;
+  }
+  if (typeof data.showCompass === 'boolean') state.showCompass = data.showCompass;
+  if (typeof data.showScale === 'boolean') state.showScale = data.showScale;
+
+  // Draw tab
+  if (typeof data.drawLinePattern === 'string' && LINE_PATTERNS[data.drawLinePattern]) {
+    state.drawLinePattern = data.drawLinePattern;
+  }
+  if (typeof data.drawLineColor === 'string' && (LINE_COLORS[data.drawLineColor] || data.drawLineColor === 'custom')) {
+    state.drawLineColor = data.drawLineColor;
+  }
+  const normLineHex = normalizeHex(data.customLineColor);
+  if (normLineHex) state.customLineColor = normLineHex;
+
+  if (typeof data.drawZoneStyle === 'string' && (ZONE_STYLES[data.drawZoneStyle] || data.drawZoneStyle === 'custom')) {
+    state.drawZoneStyle = data.drawZoneStyle;
+  }
+  const normZoneHex = normalizeHex(data.customZoneColor);
+  if (normZoneHex) state.customZoneColor = normZoneHex;
+
+  if (typeof data.zoneOpacity === 'number' && Number.isFinite(data.zoneOpacity)) {
+    state.zoneOpacity = Math.max(0.05, Math.min(0.9, data.zoneOpacity));
+  }
+  if (Array.isArray(data.overlays)) {
+    state.overlays = data.overlays;
+  }
+
+  // Labels
+  if (Array.isArray(data.labels)) {
+    state.labels = mergeLabels(data.labels);
+  }
+
+  // Export modal
+  if (data.exportScale === 1 || data.exportScale === 2 || data.exportScale === 3) {
+    state.exportScale = data.exportScale;
+  }
+  if (typeof data.exportIncludeCredit === 'boolean') {
+    state.exportIncludeCredit = data.exportIncludeCredit;
+  }
+
+  // Map viewport
+  if (
+    Array.isArray(data.center) &&
+    data.center.length === 2 &&
+    Number.isFinite(data.center[0]) &&
+    Number.isFinite(data.center[1])
+  ) {
+    state.center = [data.center[0], data.center[1]];
+  }
+  if (typeof data.zoom === 'number' && Number.isFinite(data.zoom)) {
+    state.zoom = data.zoom;
+  }
+  if (typeof data.bearing === 'number' && Number.isFinite(data.bearing)) {
+    state.bearing = data.bearing;
+  }
+  if (typeof data.pitch === 'number' && Number.isFinite(data.pitch)) {
+    state.pitch = data.pitch;
+  }
+
+  // Saved colors (validated & deduplicated case-insensitively)
+  if (Array.isArray(data.savedColors)) {
+    const seen = new Set();
+    state.savedColors = [];
+    for (const rawColor of data.savedColors) {
+      const hex = normalizeHex(rawColor);
+      if (hex && !seen.has(hex)) {
+        seen.add(hex);
+        state.savedColors.push(hex);
+      }
+    }
+  } else {
+    state.savedColors = [];
+  }
+
+  // Saved shapes library
+  state.savedShapes = Array.isArray(data.savedShapes)
+    ? data.savedShapes.filter(
+      (s) =>
+        s &&
+        typeof s === 'object' &&
+        typeof s.id === 'string' &&
+        typeof s.name === 'string' &&
+        typeof s.kind === 'string' &&
+        s.geojson &&
+        typeof s.geojson === 'object' &&
+        Array.isArray(s.geojson.features)
+    )
+    : [];
+
+  return true;
+}
+
+function applySettingsToUI() {
+  // Topbar
+  const regionSel = el('region-select');
+  if (regionSel) regionSel.value = state.regionId;
+
+  el('aspect-buttons')?.querySelectorAll('button').forEach((btn) => {
+    btn.setAttribute('aria-pressed', btn.dataset.aspect === state.aspectId ? 'true' : 'false');
+  });
+
+  // Style tab
+  document.querySelectorAll('.style-card').forEach((card) => {
+    card.setAttribute('aria-pressed', card.dataset.palette === state.paletteId ? 'true' : 'false');
+  });
+
+  const p = getPalette();
+  const artboard = el('artboard');
+  if (artboard) artboard.style.background = p.background;
+
+  if (el('font-select')) el('font-select').value = state.fontFamily;
+
+  const paperPct = Math.round(state.paperOpacity * 100);
+  if (el('paper-opacity')) el('paper-opacity').value = String(paperPct);
+  if (el('paper-opacity-val')) el('paper-opacity-val').textContent = `${paperPct}%`;
+
+  if (el('toggle-terrain')) el('toggle-terrain').checked = state.showTerrain;
+
+  const terrainPct = Math.round(state.terrainStrength * 100);
+  if (el('terrain-strength')) el('terrain-strength').value = String(terrainPct);
+  if (el('terrain-strength-val')) el('terrain-strength-val').textContent = `${terrainPct}%`;
+
+  if (el('toggle-folds')) el('toggle-folds').checked = state.showFolds;
+
+  // Lines tab
+  if (el('toggle-golan-disputed')) {
+    el('toggle-golan-disputed').checked = state.disputedBorderStyle !== 'hidden';
+  }
+  if (el('disputed-border-select')) {
+    el('disputed-border-select').value = state.disputedBorderStyle;
+  }
+  if (el('toggle-golan-1923')) el('toggle-golan-1923').checked = state.showGolan1923;
+  if (el('toggle-undof-zone')) el('toggle-undof-zone').checked = state.showUndofZone;
+  if (el('toggle-admin4')) el('toggle-admin4').checked = state.showAdmin4;
+  if (el('toggle-grid')) el('toggle-grid').checked = state.showGrid;
+  if (el('grid-color-select')) el('grid-color-select').value = state.gridColor;
+  if (el('grid-step-select')) el('grid-step-select').value = state.gridStep;
+  if (el('toggle-grid-labels')) el('toggle-grid-labels').checked = state.showGridLabels;
+  if (el('toggle-rivers')) el('toggle-rivers').checked = state.showRivers;
+  if (el('toggle-roads')) el('toggle-roads').checked = state.showRoads;
+  if (el('toggle-urban')) el('toggle-urban').checked = state.showUrban;
+  if (el('toggle-frame')) el('toggle-frame').checked = state.showFrame;
+  if (el('toggle-inset')) el('toggle-inset').checked = state.showInset;
+  if (el('inset-pos')) el('inset-pos').value = state.insetPosition;
+  if (el('toggle-compass')) el('toggle-compass').checked = state.showCompass;
+  if (el('toggle-scale')) el('toggle-scale').checked = state.showScale;
+
+  // Draw tab
+  if (el('draw-line-pattern')) el('draw-line-pattern').value = state.drawLinePattern;
+  if (el('draw-line-color')) el('draw-line-color').value = state.drawLineColor;
+  if (el('draw-line-custom-picker')) {
+    el('draw-line-custom-picker').hidden = state.drawLineColor !== 'custom';
+  }
+  if (lineColorPickerCtrl) lineColorPickerCtrl.setHex(state.customLineColor);
+
+  if (el('draw-zone-style')) el('draw-zone-style').value = state.drawZoneStyle;
+  if (el('draw-zone-custom-picker')) {
+    el('draw-zone-custom-picker').hidden = state.drawZoneStyle !== 'custom';
+  }
+  if (zoneColorPickerCtrl) zoneColorPickerCtrl.setHex(state.customZoneColor);
+
+  const zonePct = Math.round(state.zoneOpacity * 100);
+  if (el('draw-zone-opacity')) el('draw-zone-opacity').value = String(zonePct);
+  if (el('draw-zone-opacity-val')) el('draw-zone-opacity-val').textContent = `${zonePct}%`;
+
+  // Export modal
+  el('scale-options')?.querySelectorAll('button').forEach((btn) => {
+    btn.setAttribute('aria-pressed', Number(btn.dataset.scale) === state.exportScale ? 'true' : 'false');
+  });
+  if (el('export-include-credit')) {
+    el('export-include-credit').checked = Boolean(state.exportIncludeCredit);
+  }
+
+  syncConditionalControls();
+  applyOverlaysUI();
+  refreshSavedColorsUI();
+  renderLabelList();
+  renderOverlayList();
+  renderSavedShapesList();
+  applyDraftPreviewStyle();
+}
+
 function getSelectedLineStyle() {
   const pattern = LINE_PATTERNS[el('draw-line-pattern')?.value] || LINE_PATTERNS.solid;
-  const colorCfg = LINE_COLORS[el('draw-line-color')?.value] || LINE_COLORS.amber;
+  const colorKey = el('draw-line-color')?.value;
+  if (colorKey === 'custom') {
+    return {
+      label: `Custom ${pattern.label}`,
+      color: state.customLineColor,
+      dash: pattern.dash,
+      dashKey: pattern.dashKey,
+      width: pattern.width
+    };
+  }
+  const colorCfg = LINE_COLORS[colorKey] || LINE_COLORS.amber;
   return {
     label: `${colorCfg.label} ${pattern.label}`,
     color: colorCfg.color,
     dash: pattern.dash,
     dashKey: pattern.dashKey,
     width: pattern.width
+  };
+}
+
+function getSelectedZoneStyle() {
+  const styleKey = el('draw-zone-style')?.value;
+  const opacity = state.zoneOpacity;
+  if (styleKey === 'custom') {
+    return {
+      label: 'Custom Zone',
+      fill: state.customZoneColor,
+      opacity,
+      stroke: state.customZoneColor,
+      dash: [4, 3]
+    };
+  }
+  const preset = ZONE_STYLES[styleKey] || ZONE_STYLES['buffer-slate'];
+  return {
+    ...preset,
+    opacity
   };
 }
 
@@ -173,6 +949,7 @@ function initControls() {
         b.setAttribute('aria-pressed', b.dataset.aspect === a.id ? 'true' : 'false');
       });
       applyArtboardSize();
+      saveSettings();
     });
     aspectWrap.appendChild(btn);
   });
@@ -212,6 +989,7 @@ function initControls() {
     state.fontFamily = fontSel.value;
     renderLabels();
     renderInset();
+    saveSettings();
   });
 
   // Grid colors dropdown
@@ -226,11 +1004,13 @@ function initControls() {
   gridColorSel.addEventListener('change', () => {
     state.gridColor = gridColorSel.value;
     renderGrid();
+    saveSettings();
   });
 
   el('grid-step-select').addEventListener('change', (e) => {
     state.gridStep = e.target.value;
     renderGrid();
+    saveSettings();
   });
 
   el('toggle-grid').addEventListener('change', (e) => {
@@ -238,11 +1018,13 @@ function initControls() {
     el('grid-canvas').classList.toggle('is-hidden', !state.showGrid);
     syncConditionalControls();
     renderGrid();
+    saveSettings();
   });
 
   el('toggle-grid-labels').addEventListener('change', (e) => {
     state.showGridLabels = e.target.checked;
     renderGrid();
+    saveSettings();
   });
 
   // Disputed / Golan border selector
@@ -255,36 +1037,38 @@ function initControls() {
   });
   disputedSel.value = state.disputedBorderStyle;
   const disputedToggle = el('toggle-golan-disputed');
-  let lastDisputedStyle = 'dotted';
 
   disputedToggle.addEventListener('change', (e) => {
     if (e.target.checked) {
-      state.disputedBorderStyle = lastDisputedStyle === 'hidden' ? 'dotted' : lastDisputedStyle;
+      state.disputedBorderStyle = state.lastDisputedStyle === 'hidden' ? 'dotted' : state.lastDisputedStyle;
       disputedSel.value = state.disputedBorderStyle;
     } else {
-      if (state.disputedBorderStyle !== 'hidden') lastDisputedStyle = state.disputedBorderStyle;
+      if (state.disputedBorderStyle !== 'hidden') state.lastDisputedStyle = state.disputedBorderStyle;
       state.disputedBorderStyle = 'hidden';
       disputedSel.value = 'hidden';
     }
     syncConditionalControls();
     applyDisputedBorderStyle();
+    saveSettings();
   });
 
   disputedSel.addEventListener('change', () => {
     state.disputedBorderStyle = disputedSel.value;
     if (disputedSel.value !== 'hidden') {
-      lastDisputedStyle = disputedSel.value;
+      state.lastDisputedStyle = disputedSel.value;
       disputedToggle.checked = true;
     } else {
       disputedToggle.checked = false;
     }
     syncConditionalControls();
     applyDisputedBorderStyle();
+    saveSettings();
   });
 
   el('toggle-golan-1923').addEventListener('change', (e) => {
     state.showGolan1923 = e.target.checked;
     setLayerVisibility('ne-golan-1923-line', state.showGolan1923);
+    saveSettings();
   });
 
   el('toggle-undof-zone').addEventListener('change', (e) => {
@@ -292,6 +1076,7 @@ function initControls() {
     setLayerVisibility('ne-undof-zone-fill', state.showUndofZone);
     setLayerVisibility('ne-undof-alpha-line', state.showUndofZone);
     setLayerVisibility('ne-undof-bravo-line', state.showUndofZone);
+    saveSettings();
   });
 
   // Paper & relief controls
@@ -300,6 +1085,7 @@ function initControls() {
     state.paperOpacity = Number(paperRange.value) / 100;
     el('paper-opacity-val').textContent = `${paperRange.value}%`;
     applyOverlaysUI();
+    saveSettings();
   });
 
   const terrainRange = el('terrain-strength');
@@ -307,16 +1093,19 @@ function initControls() {
     state.terrainStrength = Number(terrainRange.value) / 100;
     el('terrain-strength-val').textContent = `${terrainRange.value}%`;
     applyTerrainPaint();
+    saveSettings();
   });
 
   el('toggle-folds').addEventListener('change', (e) => {
     state.showFolds = e.target.checked;
     applyOverlaysUI();
+    saveSettings();
   });
 
   el('toggle-frame').addEventListener('change', (e) => {
     state.showFrame = e.target.checked;
     applyOverlaysUI();
+    saveSettings();
   });
 
   // Layer toggles
@@ -324,42 +1113,51 @@ function initControls() {
     state.showTerrain = e.target.checked;
     setLayerVisibility('hillshade-base', state.showTerrain);
     syncConditionalControls();
+    saveSettings();
   });
 
   el('toggle-admin4').addEventListener('change', (e) => {
     state.showAdmin4 = e.target.checked;
     setLayerVisibility('boundary-admin4', state.showAdmin4);
+    saveSettings();
   });
 
   el('toggle-roads').addEventListener('change', (e) => {
     state.showRoads = e.target.checked;
     setLayerVisibility('roads-major', state.showRoads);
     setLayerVisibility('roads-minor', state.showRoads);
+    saveSettings();
   });
 
   el('toggle-rivers').addEventListener('change', (e) => {
-    setLayerVisibility('waterway-rivers', e.target.checked);
+    state.showRivers = e.target.checked;
+    setLayerVisibility('waterway-rivers', state.showRivers);
+    saveSettings();
   });
 
   el('toggle-urban').addEventListener('change', (e) => {
     state.showUrban = e.target.checked;
     setLayerVisibility('landuse-residential', state.showUrban);
+    saveSettings();
   });
 
   // Ornaments
   el('toggle-inset').addEventListener('change', (e) => {
     state.showInset = e.target.checked;
     applyOverlaysUI();
+    saveSettings();
   });
 
   el('inset-pos').addEventListener('change', (e) => {
     state.insetPosition = e.target.value;
     applyOverlaysUI();
+    saveSettings();
   });
 
   el('toggle-compass').addEventListener('change', (e) => {
     state.showCompass = e.target.checked;
     applyOverlaysUI();
+    saveSettings();
   });
 
   el('compass-rose').addEventListener('click', (e) => {
@@ -374,6 +1172,7 @@ function initControls() {
     state.showScale = e.target.checked;
     applyOverlaysUI();
     renderScaleBar();
+    saveSettings();
   });
 
   // Draw style selects
@@ -384,25 +1183,83 @@ function initControls() {
     opt.textContent = cfg.label;
     linePatternSel.appendChild(opt);
   });
-  linePatternSel.addEventListener('change', applyDraftPreviewStyle);
+  linePatternSel.addEventListener('change', () => {
+    state.drawLinePattern = linePatternSel.value;
+    applyDraftPreviewStyle();
+    saveSettings();
+  });
 
   const lineColorSel = el('draw-line-color');
+  const lineCustomPicker = el('draw-line-custom-picker');
   Object.entries(LINE_COLORS).forEach(([id, cfg]) => {
     const opt = document.createElement('option');
     opt.value = id;
     opt.textContent = cfg.label;
     lineColorSel.appendChild(opt);
   });
-  lineColorSel.addEventListener('change', applyDraftPreviewStyle);
+  const lineCustomOpt = document.createElement('option');
+  lineCustomOpt.value = 'custom';
+  lineCustomOpt.textContent = 'Custom...';
+  lineColorSel.appendChild(lineCustomOpt);
+
+  lineColorPickerCtrl = createCartographicColorPicker({
+    container: lineCustomPicker,
+    initialHex: state.customLineColor,
+    labelPrefix: 'Line',
+    onChange: (hex) => {
+      state.customLineColor = hex;
+      applyDraftPreviewStyle();
+      saveSettings();
+    }
+  });
+  lineColorSel.addEventListener('change', () => {
+    state.drawLineColor = lineColorSel.value;
+    if (lineCustomPicker) lineCustomPicker.hidden = lineColorSel.value !== 'custom';
+    applyDraftPreviewStyle();
+    saveSettings();
+  });
 
   const zoneStyleSel = el('draw-zone-style');
+  const zoneCustomPicker = el('draw-zone-custom-picker');
   Object.entries(ZONE_STYLES).forEach(([id, cfg]) => {
     const opt = document.createElement('option');
     opt.value = id;
     opt.textContent = cfg.label;
     zoneStyleSel.appendChild(opt);
   });
-  zoneStyleSel.addEventListener('change', applyDraftPreviewStyle);
+  const zoneCustomOpt = document.createElement('option');
+  zoneCustomOpt.value = 'custom';
+  zoneCustomOpt.textContent = 'Custom...';
+  zoneStyleSel.appendChild(zoneCustomOpt);
+
+  zoneColorPickerCtrl = createCartographicColorPicker({
+    container: zoneCustomPicker,
+    initialHex: state.customZoneColor,
+    labelPrefix: 'Zone fill',
+    onChange: (hex) => {
+      state.customZoneColor = hex;
+      applyDraftPreviewStyle();
+      saveSettings();
+    }
+  });
+  zoneStyleSel.addEventListener('change', () => {
+    state.drawZoneStyle = zoneStyleSel.value;
+    if (zoneCustomPicker) zoneCustomPicker.hidden = zoneStyleSel.value !== 'custom';
+    applyDraftPreviewStyle();
+    saveSettings();
+  });
+
+  const zoneOpacitySlider = el('draw-zone-opacity');
+  const zoneOpacityVal = el('draw-zone-opacity-val');
+  if (zoneOpacitySlider) {
+    zoneOpacitySlider.addEventListener('input', () => {
+      const pct = Number(zoneOpacitySlider.value);
+      state.zoneOpacity = pct / 100;
+      if (zoneOpacityVal) zoneOpacityVal.textContent = `${pct}%`;
+      applyDraftPreviewStyle();
+      saveSettings();
+    });
+  }
 
   // Draw actions
   el('start-draw-line-btn').addEventListener('click', () => {
@@ -419,6 +1276,7 @@ function initControls() {
     state.overlays = [];
     renderOverlayList();
     syncCustomOverlaysToMap();
+    saveSettings();
     showToast('Cleared all custom overlays.');
   });
 
@@ -485,6 +1343,7 @@ function initControls() {
     lbl.text = e.target.value;
     renderLabels();
     renderLabelList();
+    saveSettings();
   });
 
   el('edit-label-type').addEventListener('change', (e) => {
@@ -493,6 +1352,7 @@ function initControls() {
     lbl.type = e.target.value;
     renderLabels();
     renderLabelList();
+    saveSettings();
   });
 
   el('edit-label-size').addEventListener('input', (e) => {
@@ -501,6 +1361,7 @@ function initControls() {
     lbl.size = Number(e.target.value);
     el('edit-label-size-val').textContent = `${lbl.size}px`;
     renderLabels();
+    saveSettings();
   });
 
   el('delete-label-btn').addEventListener('click', () => {
@@ -510,6 +1371,7 @@ function initControls() {
     syncLabelEditor();
     renderLabels();
     renderLabelList();
+    saveSettings();
   });
 
   el('close-label-editor-btn').addEventListener('click', () => {
@@ -541,7 +1403,13 @@ function initControls() {
         b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
       });
       updateExportSizePreview();
+      saveSettings();
     });
+  });
+
+  el('export-include-credit').addEventListener('change', (e) => {
+    state.exportIncludeCredit = e.target.checked;
+    saveSettings();
   });
 
   el('export-confirm-btn').addEventListener('click', runExport);
@@ -563,8 +1431,10 @@ function initControls() {
   // Set paper grain texture data URL once
   el('paper-overlay').style.backgroundImage = `url(${getPaperTextureDataUrl()})`;
   applyOverlaysUI();
+  refreshSavedColorsUI();
   renderLabelList();
   renderOverlayList();
+  renderSavedShapesList();
 }
 
 function getSelectedLabel() {
@@ -638,6 +1508,7 @@ function applyPalette(paletteId) {
   if (map) {
     const style = buildMapLibreStyle(paletteId, {
       showTerrain: state.showTerrain,
+      showRivers: state.showRivers,
       showRoads: state.showRoads,
       showAdmin4: state.showAdmin4,
       showUrban: state.showUrban,
@@ -647,12 +1518,17 @@ function applyPalette(paletteId) {
     styleReady = false;
     map.setStyle(style, { diff: false });
   }
+  saveSettings();
 }
 
 function applyRegionPreset(regionId) {
   const region = REGION_PRESETS.find((r) => r.id === regionId);
   if (!region) return;
   state.regionId = regionId;
+  state.center = [...region.center];
+  state.zoom = region.zoom;
+  state.bearing = region.bearing;
+  state.pitch = region.pitch;
   applyRegionLabels(regionId);
   if (map) {
     map.flyTo({
@@ -663,6 +1539,7 @@ function applyRegionPreset(regionId) {
       duration: 550
     });
   }
+  saveSettings();
 }
 
 function applyRegionLabels(regionId) {
@@ -673,6 +1550,7 @@ function applyRegionLabels(regionId) {
   });
   renderLabels();
   renderLabelList();
+  saveSettings();
 }
 
 function syncConditionalControls() {
@@ -918,6 +1796,7 @@ function attachHiddenHitboxHandlers(node, lbl) {
     lbl.visible = true;
     renderLabels();
     renderLabelList();
+    saveSettings();
   };
   node.addEventListener('click', show);
   node.addEventListener('contextmenu', show);
@@ -945,6 +1824,7 @@ function attachLabelDrag(node, lbl) {
     }
     renderLabels();
     renderLabelList();
+    saveSettings();
   });
 }
 
@@ -978,6 +1858,7 @@ function renderLabelList() {
     cb.addEventListener('change', () => {
       lbl.visible = cb.checked;
       renderLabels();
+      saveSettings();
     });
 
     const btn = document.createElement('button');
@@ -1011,6 +1892,7 @@ function renderLabelList() {
       }
       renderLabels();
       renderLabelList();
+      saveSettings();
     });
 
     row.append(cb, btn, tag, del);
@@ -1304,7 +2186,7 @@ function ensureCustomSourcesAndLayers() {
 function applyDraftPreviewStyle() {
   if (!map) return;
   const lineStyle = getSelectedLineStyle();
-  const zoneStyle = ZONE_STYLES[el('draw-zone-style')?.value] || ZONE_STYLES['buffer-slate'];
+  const zoneStyle = getSelectedZoneStyle();
 
   if (map.getLayer('draft-line')) {
     map.setPaintProperty('draft-line', 'line-color', lineStyle.color);
@@ -1395,8 +2277,7 @@ function finishDrawing() {
       return;
     }
     const closed = [...coords, coords[0]];
-    const styleKey = el('draw-zone-style').value;
-    const st = ZONE_STYLES[styleKey] || ZONE_STYLES['buffer-slate'];
+    const st = getSelectedZoneStyle();
     const lineStyle = getSelectedLineStyle();
     state.overlays.push({
       id: `ov-${Date.now()}`,
@@ -1423,6 +2304,7 @@ function finishDrawing() {
   setMode(null);
   syncCustomOverlaysToMap();
   renderOverlayList();
+  saveSettings();
   showToast('Added custom overlay to map.');
 }
 
@@ -1448,7 +2330,7 @@ function importGeoJsonText(rawText, name) {
   }
 
   const lineStyle = getSelectedLineStyle();
-  const zoneStyle = ZONE_STYLES[el('draw-zone-style').value] || ZONE_STYLES['buffer-slate'];
+  const zoneStyle = getSelectedZoneStyle();
 
   const styledFeatures = features.map((f) => {
     const props = {
@@ -1477,6 +2359,7 @@ function importGeoJsonText(rawText, name) {
 
   syncCustomOverlaysToMap();
   renderOverlayList();
+  saveSettings();
   showToast(`Imported "${name}" (${styledFeatures.length} feature${styledFeatures.length === 1 ? '' : 's'}).`);
 }
 
@@ -1487,6 +2370,23 @@ function syncCustomOverlaysToMap() {
     type: 'FeatureCollection',
     features: allFeatures
   });
+}
+
+function cloneGeoJson(geojson) {
+  return JSON.parse(JSON.stringify(geojson));
+}
+
+function saveOverlayToLibrary(ov) {
+  state.savedShapes.push({
+    id: `sh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: ov.name,
+    kind: ov.kind || 'shape',
+    swatch: ov.swatch,
+    geojson: cloneGeoJson(ov.geojson)
+  });
+  renderSavedShapesList();
+  saveSettings();
+  showToast('Saved shape to library.');
 }
 
 function renderOverlayList() {
@@ -1512,6 +2412,17 @@ function renderOverlayList() {
     const name = document.createElement('span');
     name.className = 'feature-name';
     name.textContent = ov.name;
+    name.title = ov.name;
+
+    const actions = document.createElement('div');
+    actions.className = 'feature-actions';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'feature-action-btn';
+    saveBtn.textContent = 'Save';
+    saveBtn.setAttribute('aria-label', `Save ${ov.name} to library`);
+    saveBtn.addEventListener('click', () => saveOverlayToLibrary(ov));
 
     const del = document.createElement('button');
     del.type = 'button';
@@ -1522,9 +2433,80 @@ function renderOverlayList() {
       state.overlays = state.overlays.filter((x) => x.id !== ov.id);
       syncCustomOverlaysToMap();
       renderOverlayList();
+      saveSettings();
     });
 
-    row.append(swatch, name, del);
+    actions.append(saveBtn, del);
+    row.append(swatch, name, actions);
+    list.appendChild(row);
+  });
+}
+
+function renderSavedShapesList() {
+  const list = el('saved-shapes-list');
+  if (!list) return;
+  list.innerHTML = '';
+
+  if (state.savedShapes.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = 'No saved shapes yet. Click Save on any custom overlay to reuse it later.';
+    list.appendChild(empty);
+    return;
+  }
+
+  state.savedShapes.forEach((shape) => {
+    const row = document.createElement('div');
+    row.className = 'feature-item';
+
+    const swatch = document.createElement('span');
+    swatch.className = 'feature-swatch';
+    swatch.style.background = shape.swatch || '#5F849E';
+
+    const name = document.createElement('span');
+    name.className = 'feature-name';
+    name.textContent = shape.name;
+    name.title = shape.name;
+
+    const badge = document.createElement('span');
+    badge.className = 'feature-type-badge';
+    badge.textContent = shape.kind || 'shape';
+
+    const actions = document.createElement('div');
+    actions.className = 'feature-actions';
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'feature-action-btn';
+    addBtn.textContent = '+ Add';
+    addBtn.setAttribute('aria-label', `Add ${shape.name} to map`);
+    addBtn.addEventListener('click', () => {
+      state.overlays.push({
+        id: `ov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: shape.name,
+        kind: shape.kind || 'shape',
+        swatch: shape.swatch,
+        geojson: cloneGeoJson(shape.geojson)
+      });
+      syncCustomOverlaysToMap();
+      renderOverlayList();
+      saveSettings();
+      showToast(`Added "${shape.name}" to map.`);
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'label-icon-btn';
+    delBtn.textContent = '×';
+    delBtn.setAttribute('aria-label', `Delete saved shape ${shape.name}`);
+    delBtn.addEventListener('click', () => {
+      state.savedShapes = state.savedShapes.filter((s) => s.id !== shape.id);
+      renderSavedShapesList();
+      saveSettings();
+    });
+
+    actions.append(addBtn, delBtn);
+    row.append(swatch, name, badge, actions);
     list.appendChild(row);
   });
 }
@@ -1579,19 +2561,26 @@ function initMap() {
   }
 
   const startRegion = REGION_PRESETS.find((r) => r.id === state.regionId) || REGION_PRESETS[0];
+  const initialCenter = Array.isArray(state.center) ? state.center : startRegion.center;
+  const initialZoom = Number.isFinite(state.zoom) ? state.zoom : startRegion.zoom;
+  const initialBearing = Number.isFinite(state.bearing) ? state.bearing : (startRegion.bearing || 0);
+  const initialPitch = Number.isFinite(state.pitch) ? state.pitch : (startRegion.pitch || 0);
 
   map = new window.maplibregl.Map({
     container: 'map',
     style: buildMapLibreStyle(state.paletteId, {
       showTerrain: state.showTerrain,
+      showRivers: state.showRivers,
       showRoads: state.showRoads,
       showAdmin4: state.showAdmin4,
       showUrban: state.showUrban,
       terrainStrength: state.terrainStrength,
       disputedBorderStyle: state.disputedBorderStyle
     }),
-    center: startRegion.center,
-    zoom: startRegion.zoom,
+    center: initialCenter,
+    zoom: initialZoom,
+    bearing: initialBearing,
+    pitch: initialPitch,
     attributionControl: false,
     preserveDrawingBuffer: true
   });
@@ -1635,6 +2624,15 @@ function initMap() {
     renderCompass();
   });
 
+  map.on('moveend', () => {
+    const c = map.getCenter();
+    state.center = [c.lng, c.lat];
+    state.zoom = map.getZoom();
+    state.bearing = map.getBearing();
+    state.pitch = map.getPitch();
+    saveSettings();
+  });
+
   map.on('rotate', () => {
     renderCompass();
   });
@@ -1665,6 +2663,7 @@ function initMap() {
       syncLabelEditor();
       renderLabels();
       renderLabelList();
+      saveSettings();
       el('edit-label-text').focus();
       el('edit-label-text').select();
       return;
@@ -1681,6 +2680,20 @@ function initMap() {
   applyArtboardSize();
 }
 
+window.addEventListener('pagehide', () => {
+  if (saveTimer !== null) saveSettings(true);
+});
+
+loadSettings();
 initControls();
+applySettingsToUI();
 initMap();
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('Service worker registration failed:', err);
+    });
+  });
+}
 
