@@ -42,6 +42,24 @@ export const REGION_PRESETS = [
     pitch: 0
   },
   {
+    id: 'middle-east-gulf',
+    name: 'Middle East, Gulf & Iran',
+    arName: 'الشرق الأوسط والخليج وإيران',
+    center: [45.0, 28.5],
+    zoom: 4.15,
+    bearing: 0,
+    pitch: 0
+  },
+  {
+    id: 'arab-world',
+    name: 'Arab World & Iran',
+    arName: 'العالم العربي وإيران',
+    center: [26.5, 25.5],
+    zoom: 3.1,
+    bearing: 0,
+    pitch: 0
+  },
+  {
     id: 'damascus',
     name: 'Damascus & Anti-Lebanon',
     arName: 'دمشق وجبال لبنان الشرقية',
@@ -623,8 +641,23 @@ export const INITIAL_LABELS = [
   { id: 'c-turkey', text: 'تركيا', lng: 35.45, lat: 38.65, type: 'country', size: 23, visible: true },
   { id: 'c-egypt', text: 'مصر', lng: 30.80, lat: 29.35, type: 'country', size: 22, visible: true },
   { id: 'c-cyprus', text: 'قبرص', lng: 33.30, lat: 35.10, type: 'country', size: 14, visible: true },
-  { id: 'c-saudi', text: 'السعودية', lng: 40.80, lat: 28.80, type: 'country', size: 21, visible: true },
+  { id: 'c-saudi', text: 'السعودية', lng: 45.08, lat: 24.15, type: 'country', size: 22, visible: true },
   { id: 'c-kuwait', text: 'الكويت', lng: 47.55, lat: 29.32, type: 'country', size: 14, visible: true },
+  { id: 'c-iran', text: 'إيران', lng: 53.69, lat: 32.43, type: 'country', size: 23, visible: true },
+  { id: 'c-uae', text: 'الإمارات', lng: 54.35, lat: 24.05, type: 'country', size: 15, visible: true },
+  { id: 'c-qatar', text: 'قطر', lng: 51.18, lat: 25.35, type: 'country', size: 13, visible: true },
+  { id: 'c-bahrain', text: 'البحرين', lng: 50.55, lat: 26.07, type: 'country', size: 12, visible: true },
+  { id: 'c-oman', text: 'عُمان', lng: 56.55, lat: 21.47, type: 'country', size: 18, visible: true },
+  { id: 'c-yemen', text: 'اليمن', lng: 47.50, lat: 15.55, type: 'country', size: 19, visible: true },
+  { id: 'c-sudan', text: 'السودان', lng: 30.22, lat: 15.70, type: 'country', size: 22, visible: true },
+  { id: 'c-libya', text: 'ليبيا', lng: 17.23, lat: 27.00, type: 'country', size: 22, visible: true },
+  { id: 'c-tunisia', text: 'تونس', lng: 9.54, lat: 33.89, type: 'country', size: 17, visible: true },
+  { id: 'c-algeria', text: 'الجزائر', lng: 2.63, lat: 28.03, type: 'country', size: 23, visible: true },
+  { id: 'c-morocco', text: 'المغرب', lng: -7.09, lat: 31.79, type: 'country', size: 20, visible: true },
+  { id: 'c-mauritania', text: 'موريتانيا', lng: -10.94, lat: 20.25, type: 'country', size: 19, visible: true },
+  { id: 'c-somalia', text: 'الصومال', lng: 46.20, lat: 5.15, type: 'country', size: 18, visible: true },
+  { id: 'c-djibouti', text: 'جيبوتي', lng: 42.59, lat: 11.83, type: 'country', size: 12, visible: true },
+  { id: 'c-comoros', text: 'جزر القمر', lng: 43.87, lat: -11.88, type: 'country', size: 12, visible: true },
 
   // Water Bodies
   { id: 'w-med', text: 'البحر\nالمتوسط', lng: 33.65, lat: 33.75, type: 'water', size: 16, visible: true },
@@ -639,6 +672,11 @@ export const INITIAL_LABELS = [
   { id: 'w-tigris', text: 'نهر دجلة', lng: 43.55, lat: 34.85, type: 'water', size: 11, visible: true },
   { id: 'w-nile', text: 'نهر النيل', lng: 31.22, lat: 29.15, type: 'water', size: 11, visible: true },
   { id: 'w-jordan', text: 'نهر الأردن', lng: 35.56, lat: 32.28, type: 'water', size: 10, visible: true },
+  { id: 'w-persian-gulf', text: 'الخليج العربي', lng: 51.30, lat: 26.95, type: 'water', size: 14, visible: true },
+  { id: 'w-gulf-oman', text: 'خليج عُمان', lng: 58.40, lat: 24.45, type: 'water', size: 13, visible: true },
+  { id: 'w-arabian-sea', text: 'بحر العرب', lng: 61.00, lat: 16.50, type: 'water', size: 15, visible: true },
+  { id: 'w-gulf-aden', text: 'خليج عدن', lng: 48.00, lat: 12.60, type: 'water', size: 13, visible: true },
+  { id: 'w-caspian', text: 'بحر قزوين', lng: 50.70, lat: 41.20, type: 'water', size: 15, visible: true },
 
   // Regions & Mountains
   { id: 'r-hermon', text: 'جبل الشيخ\n2,814 م', lng: 35.855, lat: 33.416, type: 'peak', size: 11, visible: true },
@@ -798,7 +836,65 @@ export const INITIAL_LABELS = [
   { id: 't-limassol', text: 'ليماسول', lng: 33.041, lat: 34.679, type: 'city', size: 10, visible: true },
   { id: 't-larnaca', text: 'لارنكا', lng: 33.629, lat: 34.922, type: 'city', size: 10, visible: true },
   { id: 't-famagusta', text: 'فاماغوستا', lng: 33.941, lat: 35.117, type: 'city', size: 10, visible: true },
-  { id: 't-paphos', text: 'بافوس', lng: 32.425, lat: 34.772, type: 'city', size: 10, visible: true }
+  { id: 't-paphos', text: 'بافوس', lng: 32.425, lat: 34.772, type: 'city', size: 10, visible: true },
+
+  // Iran
+  { id: 't-tehran', text: 'طهران', lng: 51.389, lat: 35.689, type: 'city', size: 13, visible: true },
+  { id: 't-isfahan', text: 'أصفهان', lng: 51.668, lat: 32.655, type: 'city', size: 12, visible: true },
+  { id: 't-shiraz', text: 'شيراز', lng: 52.531, lat: 29.592, type: 'city', size: 12, visible: true },
+  { id: 't-tabriz', text: 'تبريز', lng: 46.292, lat: 38.096, type: 'city', size: 12, visible: true },
+  { id: 't-mashhad', text: 'مشهد', lng: 59.616, lat: 36.261, type: 'city', size: 12, visible: true },
+  { id: 't-ahvaz', text: 'الأهواز', lng: 48.671, lat: 31.318, type: 'city', size: 11, visible: true },
+  { id: 't-bandar-abbas', text: 'بندر عباس', lng: 56.278, lat: 27.186, type: 'city', size: 11, visible: true },
+  { id: 't-abadan', text: 'عبادان', lng: 48.304, lat: 30.339, type: 'city', size: 10, visible: true },
+  { id: 't-bushehr', text: 'بوشهر', lng: 50.820, lat: 28.923, type: 'city', size: 10, visible: true },
+  { id: 't-kermanshah', text: 'كرمانشاه', lng: 47.065, lat: 34.314, type: 'city', size: 11, visible: true },
+  { id: 't-qom', text: 'قم', lng: 50.876, lat: 34.640, type: 'city', size: 11, visible: true },
+
+  // Gulf & Saudi Arabia
+  { id: 't-riyadh', text: 'الرياض', lng: 46.675, lat: 24.714, type: 'city', size: 13, visible: true },
+  { id: 't-jeddah', text: 'جدة', lng: 39.198, lat: 21.486, type: 'city', size: 12, visible: true },
+  { id: 't-mecca', text: 'مكة المكرمة', lng: 39.858, lat: 21.389, type: 'city', size: 12, visible: true },
+  { id: 't-medina', text: 'المدينة المنورة', lng: 39.569, lat: 24.525, type: 'city', size: 12, visible: true },
+  { id: 't-dammam', text: 'الدمام', lng: 50.104, lat: 26.421, type: 'city', size: 11, visible: true },
+  { id: 't-khobar', text: 'الخبر', lng: 50.208, lat: 26.217, type: 'city', size: 10, visible: true },
+  { id: 't-abha', text: 'أبها', lng: 42.505, lat: 18.216, type: 'city', size: 10, visible: true },
+  { id: 't-buraidah', text: 'بريدة', lng: 43.975, lat: 26.326, type: 'city', size: 10, visible: true },
+  { id: 't-hail', text: 'حائل', lng: 41.720, lat: 27.511, type: 'city', size: 10, visible: true },
+  { id: 't-yanbu', text: 'ينبع', lng: 38.062, lat: 24.089, type: 'city', size: 10, visible: true },
+  { id: 't-jazan', text: 'جازان', lng: 42.551, lat: 16.889, type: 'city', size: 10, visible: true },
+  { id: 't-kuwait-city', text: 'مدينة الكويت', lng: 47.977, lat: 29.376, type: 'city', size: 12, visible: true },
+  { id: 't-manama', text: 'المنامة', lng: 50.586, lat: 26.228, type: 'city', size: 11, visible: true },
+  { id: 't-doha', text: 'الدوحة', lng: 51.531, lat: 25.285, type: 'city', size: 12, visible: true },
+  { id: 't-abu-dhabi', text: 'أبو ظبي', lng: 54.377, lat: 24.454, type: 'city', size: 12, visible: true },
+  { id: 't-dubai', text: 'دبي', lng: 55.271, lat: 25.205, type: 'city', size: 12, visible: true },
+  { id: 't-sharjah', text: 'الشارقة', lng: 55.421, lat: 25.346, type: 'city', size: 10, visible: true },
+  { id: 't-al-ain', text: 'العين', lng: 55.760, lat: 24.208, type: 'city', size: 10, visible: true },
+  { id: 't-rak', text: 'رأس الخيمة', lng: 55.943, lat: 25.789, type: 'city', size: 10, visible: true },
+  { id: 't-muscat', text: 'مسقط', lng: 58.406, lat: 23.588, type: 'city', size: 12, visible: true },
+  { id: 't-salalah', text: 'صلالة', lng: 54.092, lat: 17.015, type: 'city', size: 11, visible: true },
+  { id: 't-sohar', text: 'صحار', lng: 56.707, lat: 24.364, type: 'city', size: 10, visible: true },
+  { id: 't-nizwa', text: 'نزوى', lng: 57.530, lat: 22.933, type: 'city', size: 10, visible: true },
+  { id: 't-sur-om', text: 'صور', lng: 59.529, lat: 22.567, type: 'city', size: 10, visible: true },
+  { id: 't-sanaa', text: 'صنعاء', lng: 44.191, lat: 15.369, type: 'city', size: 13, visible: true },
+  { id: 't-aden', text: 'عدن', lng: 45.019, lat: 12.785, type: 'city', size: 12, visible: true },
+  { id: 't-hudaydah', text: 'الحديدة', lng: 42.955, lat: 14.798, type: 'city', size: 10, visible: true },
+  { id: 't-taiz', text: 'تعز', lng: 44.018, lat: 13.578, type: 'city', size: 10, visible: true },
+  { id: 't-mukalla', text: 'المكلا', lng: 49.124, lat: 14.542, type: 'city', size: 10, visible: true },
+  { id: 't-marib', text: 'مأرب', lng: 45.325, lat: 15.462, type: 'city', size: 10, visible: true },
+
+  // Rest of Arab World (Capitals & Major Hubs)
+  { id: 't-khartoum', text: 'الخرطوم', lng: 32.560, lat: 15.501, type: 'city', size: 13, visible: true },
+  { id: 't-portsudan', text: 'بورتسودان', lng: 37.216, lat: 19.617, type: 'city', size: 10, visible: true },
+  { id: 't-tripoli-ly', text: 'طرابلس', lng: 13.191, lat: 32.887, type: 'city', size: 13, visible: true },
+  { id: 't-benghazi', text: 'بنغازي', lng: 20.068, lat: 32.119, type: 'city', size: 11, visible: true },
+  { id: 't-tunis', text: 'تونس', lng: 10.182, lat: 36.807, type: 'city', size: 13, visible: true },
+  { id: 't-algiers', text: 'الجزائر', lng: 3.059, lat: 36.754, type: 'city', size: 13, visible: true },
+  { id: 't-rabat', text: 'الرباط', lng: -6.849, lat: 34.021, type: 'city', size: 13, visible: true },
+  { id: 't-casablanca', text: 'الدار البيضاء', lng: -7.589, lat: 33.573, type: 'city', size: 11, visible: true },
+  { id: 't-nouakchott', text: 'نواكشوط', lng: -15.958, lat: 18.074, type: 'city', size: 12, visible: true },
+  { id: 't-mogadishu', text: 'مقديشو', lng: 45.318, lat: 2.047, type: 'city', size: 12, visible: true },
+  { id: 't-djibouti-city', text: 'جيبوتي', lng: 43.146, lat: 11.572, type: 'city', size: 11, visible: true }
 ];
 
 export const REGION_LABEL_SETS = {
@@ -865,6 +961,26 @@ export const REGION_LABEL_SETS = {
     't-deir', 't-mayadin', 't-albukamal', 't-hasakah', 't-qamishli', 't-ras-alain', 't-palmyra',
     't-urfa', 't-diyarbakir', 't-mardin', 't-nusaybin',
     't-mosul', 't-duhok', 't-erbil', 't-kirkuk', 't-alqaim', 't-tikrit'
+  ],
+  'middle-east-gulf': [
+    'c-syria-full', 'c-lebanon', 'c-jordan', 'c-palestine', 'c-iraq', 'c-turkey', 'c-egypt', 'c-cyprus',
+    'c-saudi', 'c-kuwait', 'c-iran', 'c-uae', 'c-qatar', 'c-bahrain', 'c-oman', 'c-yemen', 'c-sudan',
+    'w-med', 'w-redsea', 'w-blacksea', 'w-persian-gulf', 'w-gulf-oman', 'w-arabian-sea', 'w-gulf-aden', 'w-caspian',
+    'w-euphrates', 'w-tigris', 'w-nile',
+    't-damascus', 't-aleppo', 't-beirut', 't-amman', 't-jerusalem', 't-baghdad', 't-basra', 't-mosul',
+    't-ankara', 't-cairo', 't-alexandria',
+    't-tehran', 't-isfahan', 't-shiraz', 't-tabriz', 't-mashhad', 't-ahvaz', 't-bandar-abbas',
+    't-riyadh', 't-jeddah', 't-mecca', 't-medina', 't-dammam', 't-kuwait-city', 't-manama', 't-doha',
+    't-abu-dhabi', 't-dubai', 't-muscat', 't-salalah', 't-sanaa', 't-aden', 't-khartoum'
+  ],
+  'arab-world': [
+    'c-syria-full', 'c-lebanon', 'c-jordan', 'c-palestine', 'c-iraq', 'c-turkey', 'c-egypt', 'c-cyprus',
+    'c-saudi', 'c-kuwait', 'c-iran', 'c-uae', 'c-qatar', 'c-bahrain', 'c-oman', 'c-yemen',
+    'c-sudan', 'c-libya', 'c-tunisia', 'c-algeria', 'c-morocco', 'c-mauritania', 'c-somalia', 'c-djibouti', 'c-comoros',
+    'w-med', 'w-redsea', 'w-persian-gulf', 'w-gulf-oman', 'w-arabian-sea', 'w-gulf-aden', 'w-caspian',
+    't-damascus', 't-beirut', 't-amman', 't-jerusalem', 't-baghdad', 't-cairo', 't-tehran',
+    't-riyadh', 't-kuwait-city', 't-manama', 't-doha', 't-abu-dhabi', 't-dubai', 't-muscat', 't-sanaa',
+    't-khartoum', 't-tripoli-ly', 't-tunis', 't-algiers', 't-rabat', 't-nouakchott', 't-mogadishu', 't-djibouti-city'
   ]
 };
 

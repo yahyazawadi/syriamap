@@ -1433,6 +1433,23 @@ function initControls() {
     showToast('Hidden all labels.');
   });
 
+  el('countries-only-labels-btn').addEventListener('click', () => {
+    state.labels.forEach((lbl) => {
+      lbl.visible = lbl.type === 'country' && lbl.id !== 'c-syria';
+    });
+    if (state.selectedLabelId) {
+      const sel = getSelectedLabel();
+      if (!sel || !sel.visible) {
+        state.selectedLabelId = null;
+        syncLabelEditor();
+      }
+    }
+    renderLabels();
+    renderLabelList();
+    saveSettings();
+    showToast('Showing country names only.');
+  });
+
   el('toggle-city-dots').addEventListener('change', (e) => {
     state.showCityDots = e.target.checked;
     el('label-layer').classList.toggle('hide-city-dots', !state.showCityDots);

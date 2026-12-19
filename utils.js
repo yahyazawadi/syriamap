@@ -12,10 +12,18 @@ export function hexToRgba(hex, alpha = 1) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-const MAJOR_WATER_IDS = new Set(['w-med', 'w-deadsea', 'w-assad', 'w-euphrates']);
+const MAJOR_WATER_IDS = new Set([
+  'w-med', 'w-deadsea', 'w-assad', 'w-euphrates',
+  'w-redsea', 'w-blacksea', 'w-persian-gulf', 'w-gulf-oman',
+  'w-arabian-sea', 'w-gulf-aden', 'w-caspian'
+]);
 const MAJOR_CITY_IDS = new Set([
   't-damascus', 't-beirut', 't-amman', 't-cairo',
-  't-aleppo', 't-homs', 't-latakia', 't-raqqa', 't-deir', 't-hasakah'
+  't-aleppo', 't-homs', 't-latakia', 't-raqqa', 't-deir', 't-hasakah',
+  't-baghdad', 't-ankara', 't-jerusalem', 't-tehran', 't-riyadh',
+  't-kuwait-city', 't-manama', 't-doha', 't-abu-dhabi', 't-dubai',
+  't-muscat', 't-sanaa', 't-khartoum', 't-tripoli-ly', 't-tunis',
+  't-algiers', 't-rabat', 't-nouakchott', 't-mogadishu', 't-djibouti-city'
 ]);
 const SECONDARY_CITY_IDS = new Set([
   't-daraa', 't-hama', 't-palmyra', 't-tartus',
