@@ -1136,6 +1136,11 @@ select:disabled {
 .map-label-node[data-type="country"] {
   font-weight: 700;
   letter-spacing: 0;
+  cursor: grab;
+}
+
+.map-label-node[data-type="country"]:active {
+  cursor: grabbing;
 }
 
 .map-label-node[data-type="region"] {

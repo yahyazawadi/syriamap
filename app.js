@@ -1769,7 +1769,9 @@ function renderLabels() {
     node.style.fontSize = `${lbl.size}px`;
     node.style.color = p.labelColors[lbl.type] || p.labelColors.custom;
     node.style.textShadow = `0 0 3px ${p.haloColor}, 0 0 6px ${p.haloColor}, 1px 0 2px ${p.haloColor}, -1px 0 2px ${p.haloColor}`;
-    node.title = 'Left-click to hide | Right-click to edit';
+    node.title = lbl.type === 'country'
+      ? 'Drag to move | Left-click to hide | Right-click to edit'
+      : 'Left-click to hide | Right-click to edit';
 
     if (lbl.type === 'city') {
       node.innerHTML = `<span></span><span class="city-dot" aria-hidden="true"></span>`;
@@ -1835,19 +1837,82 @@ function attachLabelDrag(node, lbl) {
     document.querySelector('.tab-btn[data-tab="labels"]').click();
   });
 
-  node.addEventListener('click', (e) => {
+  if (lbl.type !== 'country') {
+    node.addEventListener('click', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      lbl.visible = false;
+      if (state.selectedLabelId === lbl.id) {
+        state.selectedLabelId = null;
+        syncLabelEditor();
+      }
+      renderLabels();
+      renderLabelList();
+      saveSettings();
+    });
+    return;
+  }
+
+  let dragging = false;
+  let moved = false;
+  let startX = 0;
+  let startY = 0;
+  let startPt = null;
+
+  node.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    lbl.visible = false;
-    if (state.selectedLabelId === lbl.id) {
-      state.selectedLabelId = null;
-      syncLabelEditor();
-    }
-    renderLabels();
-    renderLabelList();
-    saveSettings();
+    dragging = true;
+    moved = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    startPt = map.project([lbl.lng, lbl.lat]);
+    node.setPointerCapture(e.pointerId);
   });
+
+  node.addEventListener('pointermove', (e) => {
+    if (!dragging || !startPt) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (!moved && Math.hypot(dx, dy) > 3) {
+      moved = true;
+    }
+    if (!moved) return;
+    const x = startPt.x + dx;
+    const y = startPt.y + dy;
+    const ll = map.unproject([x, y]);
+    lbl.lng = ll.lng;
+    lbl.lat = ll.lat;
+    node.style.left = `${x}px`;
+    node.style.top = `${y}px`;
+  });
+
+  const finishPointer = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    if (node.hasPointerCapture(e.pointerId)) {
+      node.releasePointerCapture(e.pointerId);
+    }
+    if (moved) {
+      saveSettings();
+      renderLabels();
+    } else if (e.type === 'pointerup') {
+      lbl.visible = false;
+      if (state.selectedLabelId === lbl.id) {
+        state.selectedLabelId = null;
+        syncLabelEditor();
+      }
+      renderLabels();
+      renderLabelList();
+      saveSettings();
+    }
+    startPt = null;
+  };
+
+  node.addEventListener('pointerup', finishPointer);
+  node.addEventListener('pointercancel', finishPointer);
 }
 
 function syncLabelEditor() {
