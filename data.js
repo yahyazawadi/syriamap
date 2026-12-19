@@ -664,6 +664,14 @@ export function buildMapLibreStyle(paletteId, options = {}) {
   };
 }
 
+// Data Provenance:
+// - Base map vector geometry (coastlines, borders, rivers, lakes, roads, landcover, urban footprints):
+//   OpenFreeMap (https://tiles.openfreemap.org/planet), built from OpenStreetMap + Natural Earth vector data.
+// - Bundled Golan / 1923 line / UNDOF / inset locator geometries:
+//   Natural Earth (golan-natural-earth.js, inset-natural-earth.js).
+// - INITIAL_LABELS Arabic overlay labels (Syria, Levant, wider Arab world, Iran, Cyprus, South Lebanon,
+//   Golan Heights, Southern Syria): curated standard geographic [lng, lat] coordinates and Arabic place names
+//   matching Natural Earth / OpenStreetMap place locations (not live-fetched from OpenFreeMap).
 // Editable, draggable Arabic labels pinned to real [lng, lat] coordinates
 export const INITIAL_LABELS = [
   // Countries
