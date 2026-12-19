@@ -1,7 +1,71 @@
 // Levant Map Studio — Texture, Inset Locator, Compass & High-Res PNG Export Compositor
-import { GRID_COLORS } from './data.js';
+import { GRID_COLORS, MAP_FONTS, getLabelCategory } from './data.js';
 import { INSET_BOUNDS, INSET_COUNTRIES } from './inset-natural-earth.js';
 import { normalizeHex } from './color-picker.js';
+
+export function resolveLabelStyle(label, state, palette, fontMeta = null) {
+  const category = getLabelCategory(label?.type);
+  const catStyle = state?.labelStyles?.[category] || {};
+  const visible = Boolean(label?.visible) && catStyle.visible !== false;
+
+  const fontFamily = state?.fontFamily || palette?.defaultFont || 'Readex Pro';
+  const resolvedFontMeta = fontMeta || MAP_FONTS.find((f) => f.id === fontFamily) || null;
+  const defaultWeight = label?.type === 'water'
+    ? 400
+    : (resolvedFontMeta?.weight || ((fontFamily === 'Readex Pro' || fontFamily === 'Majalla') ? 400 : 700));
+  const parsedWeight = (catStyle.weight && catStyle.weight !== 'default') ? Number(catStyle.weight) : NaN;
+  const globalBold = Boolean(state?.labelGlobalBold);
+  const fontWeight = Number.isFinite(parsedWeight) && parsedWeight >= 100 && parsedWeight <= 900
+    ? parsedWeight
+    : (globalBold ? 700 : defaultWeight);
+
+  const globalItalic = Boolean(state?.labelGlobalItalic);
+  const catItalic = typeof catStyle.italic === 'boolean'
+    ? catStyle.italic
+    : (label?.type === 'water');
+  const italic = globalItalic || catItalic;
+
+  const globalScale = (typeof state?.labelScale === 'number' && Number.isFinite(state.labelScale))
+    ? Math.max(0.7, Math.min(1.6, state.labelScale))
+    : 1.0;
+  const catScale = (typeof catStyle.scale === 'number' && Number.isFinite(catStyle.scale))
+    ? Math.max(0.7, Math.min(1.6, catStyle.scale))
+    : 1.0;
+  const baseSize = (typeof label?.size === 'number' && Number.isFinite(label.size)) ? label.size : 13;
+  const fontSize = Math.round(baseSize * globalScale * catScale * 100) / 100;
+
+  const color = normalizeHex(catStyle.color)
+    || palette?.labelColors?.[label?.type]
+    || palette?.labelColors?.custom
+    || '#28221A';
+
+  const haloEnabled = state?.labelHaloEnabled !== false;
+  const haloCustomHex = normalizeHex(state?.labelHaloColor);
+  const haloColor = haloCustomHex
+    ? hexToRgba(haloCustomHex, 0.90)
+    : (palette?.haloColor || 'rgba(245, 240, 227, 0.90)');
+  const haloStrength = (typeof state?.labelHaloStrength === 'number' && Number.isFinite(state.labelHaloStrength))
+    ? Math.max(0.5, Math.min(2.0, state.labelHaloStrength))
+    : 1.0;
+
+  const draggable = typeof catStyle.draggable === 'boolean'
+    ? catStyle.draggable
+    : (category === 'country');
+
+  return {
+    category,
+    visible,
+    fontFamily,
+    fontWeight,
+    italic,
+    fontSize,
+    color,
+    haloEnabled,
+    haloColor,
+    haloStrength,
+    draggable
+  };
+}
 
 export function hexToRgba(hex, alpha = 1) {
   const norm = normalizeHex(hex);
@@ -210,8 +274,18 @@ export function drawCoordinateGrid(ctx, width, height, map, options = {}, scale 
   const colorCfg = customHex
     ? { stroke: hexToRgba(customHex, 0.42), text: hexToRgba(customHex, 0.88) }
     : baseColorCfg;
-  const step = options.step === 'auto' || !options.step ? pickGridStep(bounds) : parseFloat(options.step);
+  let step = options.step === 'auto' || !options.step ? pickGridStep(bounds) : parseFloat(options.step);
   if (!Number.isFinite(step) || step <= 0) return;
+
+  // Cap total grid lines per axis so extreme zoom-out with fine spacing (e.g. 0.05 deg) never freezes the tab
+  const maxLinesPerAxis = 60;
+  const lngSpan = Math.max(0.01, bounds.getEast() - bounds.getWest());
+  const latSpan = Math.max(0.01, bounds.getNorth() - bounds.getSouth());
+  const maxSpan = Math.max(lngSpan, latSpan);
+  if (maxSpan / step > maxLinesPerAxis) {
+    const mult = Math.ceil(maxSpan / step / maxLinesPerAxis);
+    step = step * mult;
+  }
 
   const west = Math.floor(bounds.getWest() / step) * step;
   const east = Math.ceil(bounds.getEast() / step) * step;
@@ -229,7 +303,9 @@ export function drawCoordinateGrid(ctx, width, height, map, options = {}, scale 
   const showEdgeLabels = Boolean(options.showLabels) && Math.abs(pitch) <= 10;
   const cornerMargin = 24 * scale;
   const formatDeg = (val, suffix) => {
-    const str = val.toFixed(step < 1 ? 2 : 0).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+    const clean = Math.abs(val) < 1e-6 ? 0 : val;
+    const decimals = Number.isInteger(step) ? 0 : 2;
+    const str = clean.toFixed(decimals).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
     return `${str}°${suffix}`;
   };
 
@@ -563,35 +639,37 @@ export async function exportMapToPNG({
 
   // 5. Crisp Arabic RTL labels (priority-based collision decluttering)
   const fontFamily = state.fontFamily || palette.defaultFont;
+  const fontMeta = MAP_FONTS.find((f) => f.id === fontFamily) || null;
   const selectedId = state.selectedLabelId || null;
   const sortedLabels = state.labels
-    .filter((label) => label.visible)
+    .map((label) => ({ label, style: resolveLabelStyle(label, state, palette, fontMeta) }))
+    .filter(({ style }) => style.visible)
     .sort((a, b) => {
-      const diff = getLabelPriority(b) - getLabelPriority(a);
+      const diff = getLabelPriority(b.label) - getLabelPriority(a.label);
       if (diff !== 0) return diff;
-      if (a.id === selectedId) return -1;
-      if (b.id === selectedId) return 1;
+      if (a.label.id === selectedId) return -1;
+      if (b.label.id === selectedId) return 1;
       return 0;
     });
 
   const acceptedBoxes = [];
   const collisionPad = 6 * scale;
 
-  for (const label of sortedLabels) {
+  for (const { label, style } of sortedLabels) {
     const pt = map.project([label.lng, label.lat]);
     if (pt.x < -60 || pt.y < -60 || pt.x > cssW + 60 || pt.y > cssH + 60) continue;
 
     const px = pt.x * scale;
     const py = pt.y * scale;
-    const fontSize = Math.round(label.size * scale);
-    const color = palette.labelColors[label.type] || palette.labelColors.custom;
+    const fontSize = Math.round(style.fontSize * scale);
+    const color = style.color;
     const lines = String(label.text || '').split('\n');
     const lineHeight = fontSize * 1.18;
-    const fontStyle = label.type === 'water' ? 'italic ' : '';
-    const fontWeight = (label.type === 'water' || fontFamily === 'Readex Pro' || fontFamily === 'Majalla') ? '400' : '700';
+    const fontStyle = style.italic ? 'italic ' : '';
+    const fontWeight = String(style.fontWeight);
 
     ctx.save();
-    ctx.font = `${fontStyle}${fontWeight} ${fontSize}px "${fontFamily}", "Amiri", "Noto Naskh Arabic", sans-serif`;
+    ctx.font = `${fontStyle}${fontWeight} ${fontSize}px "${style.fontFamily}", "Amiri", "Noto Naskh Arabic", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
@@ -602,15 +680,15 @@ export async function exportMapToPNG({
     let box;
     let dotR = 0;
     let gap = 0;
-    let metrics0 = null;
+    let maxLineW = 0;
     let triSize = 0;
 
     if (label.type === 'city' && state.showCityDots !== false) {
       dotR = 2.6 * scale;
       gap = 4 * scale;
-      metrics0 = ctx.measureText(lines[0]);
-      const totalW = metrics0.width + dotR * 2 + gap;
-      const boxH = Math.max(lineHeight, dotR * 2);
+      maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
+      const totalW = maxLineW + dotR * 2 + gap;
+      const boxH = Math.max(totalH, dotR * 2);
       box = {
         left: px - totalW / 2,
         right: px + totalW / 2,
@@ -618,16 +696,16 @@ export async function exportMapToPNG({
         bottom: py + boxH / 2
       };
     } else if (label.type === 'city') {
-      metrics0 = ctx.measureText(lines[0]);
+      maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
       box = {
-        left: px - metrics0.width / 2,
-        right: px + metrics0.width / 2,
-        top: py - lineHeight / 2,
-        bottom: py + lineHeight / 2
+        left: px - maxLineW / 2,
+        right: px + maxLineW / 2,
+        top: py - totalH / 2,
+        bottom: py + totalH / 2
       };
     } else if (label.type === 'peak' && label.id !== 'r-hermon') {
       triSize = 4 * scale;
-      const maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
+      maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
       const startY = py - totalH / 2 + lineHeight / 2;
       const ty = startY - lineHeight * 0.65;
       box = {
@@ -637,7 +715,7 @@ export async function exportMapToPNG({
         bottom: py + totalH / 2
       };
     } else {
-      const maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
+      maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
       box = {
         left: px - maxLineW / 2,
         right: px + maxLineW / 2,
@@ -652,43 +730,47 @@ export async function exportMapToPNG({
     }
     acceptedBoxes.push(box);
 
+    const drawTextLine = (line, x, y, baseStrokeW) => {
+      if (style.haloEnabled) {
+        ctx.strokeStyle = style.haloColor;
+        ctx.lineWidth = Math.max(1.2, baseStrokeW * style.haloStrength * scale);
+        ctx.strokeText(line, x, y);
+      }
+      ctx.fillStyle = color;
+      ctx.fillText(line, x, y);
+    };
+
     if (label.type === 'city') {
+      const startY = py - totalH / 2 + lineHeight / 2;
       if (state.showCityDots !== false) {
-        const totalW = metrics0.width + dotR * 2 + gap;
+        const totalW = maxLineW + dotR * 2 + gap;
         const textX = px - (dotR + gap / 2);
         const dotX = px + totalW / 2 - dotR;
 
-        ctx.strokeStyle = palette.haloColor;
-        ctx.lineWidth = Math.max(2.6, 3.2 * scale);
-        ctx.strokeText(lines[0], textX, py);
-        ctx.fillStyle = color;
-        ctx.fillText(lines[0], textX, py);
+        lines.forEach((line, idx) => {
+          drawTextLine(line, textX, startY + idx * lineHeight, 3.2);
+        });
 
-        ctx.beginPath();
-        ctx.arc(dotX, py, dotR + 0.8 * scale, 0, Math.PI * 2);
-        ctx.fillStyle = palette.haloColor;
-        ctx.fill();
+        if (style.haloEnabled) {
+          ctx.beginPath();
+          ctx.arc(dotX, py, dotR + 0.8 * style.haloStrength * scale, 0, Math.PI * 2);
+          ctx.fillStyle = style.haloColor;
+          ctx.fill();
+        }
         ctx.beginPath();
         ctx.arc(dotX, py, dotR, 0, Math.PI * 2);
         ctx.fillStyle = color;
         ctx.fill();
       } else {
-        ctx.strokeStyle = palette.haloColor;
-        ctx.lineWidth = Math.max(2.6, 3.2 * scale);
-        ctx.strokeText(lines[0], px, py);
-        ctx.fillStyle = color;
-        ctx.fillText(lines[0], px, py);
+        lines.forEach((line, idx) => {
+          drawTextLine(line, px, startY + idx * lineHeight, 3.2);
+        });
       }
     } else if (label.type === 'peak' && label.id !== 'r-hermon') {
       const startY = py - totalH / 2 + lineHeight / 2;
 
       lines.forEach((line, idx) => {
-        const ly = startY + idx * lineHeight;
-        ctx.strokeStyle = palette.haloColor;
-        ctx.lineWidth = Math.max(2.6, 3.2 * scale);
-        ctx.strokeText(line, px, ly);
-        ctx.fillStyle = color;
-        ctx.fillText(line, px, ly);
+        drawTextLine(line, px, startY + idx * lineHeight, 3.2);
       });
 
       const ty = startY - lineHeight * 0.65;
@@ -702,12 +784,7 @@ export async function exportMapToPNG({
     } else {
       const startY = py - totalH / 2 + lineHeight / 2;
       lines.forEach((line, idx) => {
-        const ly = startY + idx * lineHeight;
-        ctx.strokeStyle = palette.haloColor;
-        ctx.lineWidth = Math.max(2.8, 3.6 * scale);
-        ctx.strokeText(line, px, ly);
-        ctx.fillStyle = color;
-        ctx.fillText(line, px, ly);
+        drawTextLine(line, px, startY + idx * lineHeight, 3.6);
       });
     }
 

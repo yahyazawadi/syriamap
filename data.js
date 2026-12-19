@@ -96,6 +96,39 @@ export const MAP_FONTS = [
   { id: 'Cairo', label: 'Cairo (Modern Sans)', weight: 600 }
 ];
 
+export const LABEL_WEIGHT_OPTIONS = [
+  { value: 'default', label: 'Default' },
+  { value: '400', label: '400 · Regular' },
+  { value: '500', label: '500 · Medium' },
+  { value: '600', label: '600 · SemiBold' },
+  { value: '700', label: '700 · Bold' },
+  { value: '800', label: '800 · ExtraBold' }
+];
+
+export const LABEL_CATEGORIES = [
+  { id: 'country', label: 'Countries' },
+  { id: 'city', label: 'Cities' },
+  { id: 'region', label: 'Regions & Peaks' },
+  { id: 'water', label: 'Rivers & Water' },
+  { id: 'custom', label: 'Custom Labels' }
+];
+
+export const DEFAULT_LABEL_STYLES = {
+  country: { visible: true, color: null, weight: 'default', scale: 1.0, italic: false, draggable: true },
+  city: { visible: true, color: null, weight: 'default', scale: 1.0, italic: false, draggable: false },
+  region: { visible: true, color: null, weight: 'default', scale: 1.0, italic: false, draggable: false },
+  water: { visible: true, color: null, weight: 'default', scale: 1.0, italic: true, draggable: false },
+  custom: { visible: true, color: null, weight: 'default', scale: 1.0, italic: false, draggable: false }
+};
+
+export function getLabelCategory(type) {
+  if (type === 'peak') return 'region';
+  if (type === 'country' || type === 'city' || type === 'region' || type === 'water') {
+    return type;
+  }
+  return 'custom';
+}
+
 export const GRID_COLORS = {
   'survey-blue': { label: 'Survey Blue', hex: '#5494B2', stroke: 'rgba(84, 148, 178, 0.38)', text: 'rgba(54, 102, 126, 0.85)' },
   'sepia': { label: 'Warm Sepia', hex: '#826848', stroke: 'rgba(130, 104, 72, 0.30)', text: 'rgba(92, 72, 48, 0.82)' },

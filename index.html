@@ -88,11 +88,62 @@
             </div>
 
             <div class="panel-section">
-              <h2 class="section-heading">Arabic Typeface</h2>
-              <div class="field">
-                <label class="field-label" for="font-select">Label font family</label>
-                <select id="font-select" class="select"></select>
+              <h2 class="section-heading">Typography &amp; Labels</h2>
+              <div class="typo-global-block">
+                <div class="field">
+                  <label class="field-label" for="font-select">Label font family</label>
+                  <select id="font-select" class="select"></select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="label-global-scale">
+                    <span>Global scale</span>
+                    <span id="label-global-scale-val" class="field-value">1.0×</span>
+                  </label>
+                  <input id="label-global-scale" class="range" type="range" min="0.7" max="1.6" step="0.05" value="1" />
+                </div>
+                <div class="typo-global-toggles">
+                  <label class="toggle-row" for="toggle-label-global-bold">
+                    <span><strong>Bold</strong></span>
+                    <input id="toggle-label-global-bold" type="checkbox" />
+                  </label>
+                  <label class="toggle-row" for="toggle-label-global-italic">
+                    <span><em>Italic</em></span>
+                    <input id="toggle-label-global-italic" type="checkbox" />
+                  </label>
+                </div>
+                <div class="border-control-row">
+                  <label class="toggle-row" for="toggle-label-halo">
+                    <span>Text halo</span>
+                    <input id="toggle-label-halo" type="checkbox" checked />
+                  </label>
+                  <button id="label-halo-color-btn" class="border-color-btn" type="button" aria-expanded="false"
+                    aria-controls="label-halo-color-picker" aria-label="Change label halo color"
+                    title="Change halo color">
+                    <span id="label-halo-color-swatch" class="border-color-swatch"></span>
+                  </button>
+                </div>
+                <div id="label-halo-color-picker-wrap" class="border-picker-wrap" hidden>
+                  <div class="border-picker-header">
+                    <span>Text halo color</span>
+                    <button id="label-halo-color-reset" class="label-icon-btn" type="button">Reset</button>
+                  </div>
+                  <div id="label-halo-color-picker" class="custom-color-picker"
+                    aria-label="Text halo color picker"></div>
+                </div>
+                <div id="label-halo-strength-field" class="field" style="margin-top: 2px;">
+                  <label class="field-label" for="label-halo-strength">
+                    <span>Halo strength</span>
+                    <span id="label-halo-strength-val" class="field-value">1.0×</span>
+                  </label>
+                  <input id="label-halo-strength" class="range" type="range" min="0.5" max="2.0" step="0.05" value="1" />
+                </div>
               </div>
+
+              <div class="typo-cat-toolbar">
+                <span class="typo-cat-toolbar-label">Categories</span>
+                <button id="toggle-all-typo-cats-btn" class="label-icon-btn typo-expand-all-btn" type="button">Expand all</button>
+              </div>
+              <div id="typo-category-list" class="typo-category-list"></div>
             </div>
 
             <div class="panel-section">
@@ -247,10 +298,18 @@
                     <label class="field-label" for="grid-step-select">Spacing</label>
                     <select id="grid-step-select" class="select">
                       <option value="auto">Auto</option>
+                      <option value="0.05">0.05 deg</option>
+                      <option value="0.1">0.1 deg</option>
+                      <option value="0.2">0.2 deg</option>
                       <option value="0.25">0.25 deg</option>
                       <option value="0.5">0.5 deg</option>
                       <option value="1">1 deg</option>
+                      <option value="1.5">1.5 deg</option>
                       <option value="2">2 deg</option>
+                      <option value="3">3 deg</option>
+                      <option value="4">4 deg</option>
+                      <option value="5">5 deg</option>
+                      <option value="10">10 deg</option>
                     </select>
                   </div>
                 </div>

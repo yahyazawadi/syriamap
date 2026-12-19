@@ -2,6 +2,9 @@
 import {
   REGION_PRESETS,
   MAP_FONTS,
+  LABEL_CATEGORIES,
+  LABEL_WEIGHT_OPTIONS,
+  DEFAULT_LABEL_STYLES,
   STYLE_PALETTES,
   GRID_COLORS,
   DISPUTED_BORDER_STYLES,
@@ -33,6 +36,7 @@ import {
   computeScaleBar,
   exportMapToPNG,
   getLabelPriority,
+  resolveLabelStyle,
   boxesOverlap,
   hexToRgba
 } from './utils.js';
@@ -51,6 +55,13 @@ const PERSISTED_KEYS = [
   // Style tab
   'paletteId',
   'fontFamily',
+  'labelScale',
+  'labelGlobalBold',
+  'labelGlobalItalic',
+  'labelHaloEnabled',
+  'labelHaloColor',
+  'labelHaloStrength',
+  'labelStyles',
   'paperOpacity',
   'showTerrain',
   'terrainStrength',
@@ -110,12 +121,28 @@ const PERSISTED_KEYS = [
 ];
 
 const VALID_LABEL_TYPES = new Set(['country', 'region', 'water', 'city', 'peak', 'custom']);
+const VALID_LABEL_WEIGHTS = new Set(LABEL_WEIGHT_OPTIONS.map((w) => w.value));
+
+function cloneDefaultLabelStyles() {
+  const out = {};
+  for (const cat of LABEL_CATEGORIES) {
+    out[cat.id] = { ...DEFAULT_LABEL_STYLES[cat.id] };
+  }
+  return out;
+}
 
 const state = {
   regionId: 'golan-south',
   paletteId: 'os-survey',
   aspectId: 'free',
   fontFamily: 'Readex Pro',
+  labelScale: 1.0,
+  labelGlobalBold: false,
+  labelGlobalItalic: false,
+  labelHaloEnabled: true,
+  labelHaloColor: null,
+  labelHaloStrength: 1.0,
+  labelStyles: cloneDefaultLabelStyles(),
   paperOpacity: 0.20,
   terrainStrength: 1.0,
   showTerrain: false,
@@ -190,6 +217,8 @@ let frameColorPickerCtrl = null;
 let insetColorPickerCtrl = null;
 let compassColorPickerCtrl = null;
 let scaleColorPickerCtrl = null;
+let labelHaloColorPickerCtrl = null;
+const labelCategoryColorPickerCtrls = new Map();
 let overlayRafId = null;
 let overlayNeedsFull = false;
 let overlayNeedsCompass = false;
@@ -244,6 +273,8 @@ function refreshSavedColorsUI() {
   insetColorPickerCtrl?.refreshSavedColors();
   compassColorPickerCtrl?.refreshSavedColors();
   scaleColorPickerCtrl?.refreshSavedColors();
+  labelHaloColorPickerCtrl?.refreshSavedColors();
+  labelCategoryColorPickerCtrls.forEach((ctrl) => ctrl?.refreshSavedColors());
 }
 
 function mountColorPicker({ container, initialHex, labelPrefix, onChange }) {
@@ -321,6 +352,376 @@ function applyBorderColors() {
   if (map.getLayer('landuse-residential')) {
     map.setPaintProperty('landuse-residential', 'fill-color', colors.urban);
   }
+}
+
+function cssColorToHex(cssColor, fallback = '#F5F0E3') {
+  const norm = normalizeHex(cssColor);
+  if (norm) return norm;
+  const m = String(cssColor || '').match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (!m) return fallback;
+  const toHex = (n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0').toUpperCase();
+  return `#${toHex(m[1])}${toHex(m[2])}${toHex(m[3])}`;
+}
+
+function getEffectiveTypographyColors() {
+  const p = getPalette();
+  const colors = {
+    halo: state.labelHaloColor || cssColorToHex(p.haloColor, '#F5F0E3')
+  };
+  for (const cat of LABEL_CATEGORIES) {
+    const catStyle = state.labelStyles[cat.id] || DEFAULT_LABEL_STYLES[cat.id];
+    colors[cat.id] = catStyle.color || p.labelColors[cat.id] || p.labelColors.custom || '#28221A';
+  }
+  return colors;
+}
+
+function syncTypographyControls() {
+  const scaleEl = el('label-global-scale');
+  const scaleValEl = el('label-global-scale-val');
+  if (scaleEl) scaleEl.value = String(state.labelScale);
+  if (scaleValEl) scaleValEl.textContent = `${state.labelScale.toFixed(2).replace(/\.00$/, '.0')}×`;
+
+  if (el('toggle-label-global-bold')) el('toggle-label-global-bold').checked = state.labelGlobalBold;
+  if (el('toggle-label-global-italic')) el('toggle-label-global-italic').checked = state.labelGlobalItalic;
+  if (el('toggle-label-halo')) el('toggle-label-halo').checked = state.labelHaloEnabled;
+
+  const haloStrEl = el('label-halo-strength');
+  const haloStrValEl = el('label-halo-strength-val');
+  if (haloStrEl) haloStrEl.value = String(state.labelHaloStrength);
+  if (haloStrValEl) haloStrValEl.textContent = `${state.labelHaloStrength.toFixed(2).replace(/\.00$/, '.0')}×`;
+
+  const colors = getEffectiveTypographyColors();
+  const haloSwatch = el('label-halo-color-swatch');
+  if (haloSwatch) haloSwatch.style.backgroundColor = colors.halo;
+  labelHaloColorPickerCtrl?.setHex(colors.halo);
+
+  if (el('label-halo-strength-field')) {
+    el('label-halo-strength-field').hidden = !state.labelHaloEnabled;
+  }
+
+  for (const cat of LABEL_CATEGORIES) {
+    const st = state.labelStyles[cat.id] || DEFAULT_LABEL_STYLES[cat.id];
+    const visCb = el(`typo-cat-show-${cat.id}`);
+    if (visCb) visCb.checked = st.visible !== false;
+
+    const swatch = el(`typo-cat-swatch-${cat.id}`);
+    if (swatch) swatch.style.backgroundColor = colors[cat.id];
+
+    const ctrl = labelCategoryColorPickerCtrls.get(cat.id);
+    if (ctrl) ctrl.setHex(colors[cat.id]);
+
+    const weightSel = el(`typo-cat-weight-${cat.id}`);
+    if (weightSel) weightSel.value = st.weight || 'default';
+
+    const catScaleEl = el(`typo-cat-scale-${cat.id}`);
+    const catScaleValEl = el(`typo-cat-scale-val-${cat.id}`);
+    if (catScaleEl) catScaleEl.value = String(st.scale);
+    if (catScaleValEl) catScaleValEl.textContent = `${st.scale.toFixed(2).replace(/\.00$/, '.0')}×`;
+
+    const italicCb = el(`typo-cat-italic-${cat.id}`);
+    if (italicCb) italicCb.checked = Boolean(st.italic);
+
+    const dragCb = el(`typo-cat-drag-${cat.id}`);
+    if (dragCb) dragCb.checked = Boolean(st.draggable);
+  }
+
+  const cityDotsMirror = el('typo-toggle-city-dots');
+  if (cityDotsMirror) cityDotsMirror.checked = state.showCityDots;
+}
+
+function initTypographyControls() {
+  const closeAllTypoPickers = () => {
+    const haloWrap = el('label-halo-color-picker-wrap');
+    const haloBtn = el('label-halo-color-btn');
+    if (haloWrap) haloWrap.hidden = true;
+    if (haloBtn) haloBtn.setAttribute('aria-expanded', 'false');
+    for (const cat of LABEL_CATEGORIES) {
+      const wrap = el(`typo-cat-picker-wrap-${cat.id}`);
+      const btn = el(`typo-cat-color-btn-${cat.id}`);
+      if (wrap) wrap.hidden = true;
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+  };
+
+  // Global scale
+  const globalScaleEl = el('label-global-scale');
+  if (globalScaleEl) {
+    globalScaleEl.addEventListener('input', () => {
+      state.labelScale = Number(globalScaleEl.value);
+      const valEl = el('label-global-scale-val');
+      if (valEl) valEl.textContent = `${state.labelScale.toFixed(2).replace(/\.00$/, '.0')}×`;
+      renderLabels();
+      saveSettings();
+    });
+  }
+
+  // Global Bold / Italic toggles
+  el('toggle-label-global-bold')?.addEventListener('change', (e) => {
+    state.labelGlobalBold = e.target.checked;
+    renderLabels();
+    saveSettings();
+  });
+
+  el('toggle-label-global-italic')?.addEventListener('change', (e) => {
+    state.labelGlobalItalic = e.target.checked;
+    renderLabels();
+    saveSettings();
+  });
+
+  // Halo toggle, strength & color picker
+  el('toggle-label-halo')?.addEventListener('change', (e) => {
+    state.labelHaloEnabled = e.target.checked;
+    syncConditionalControls();
+    renderLabels();
+    saveSettings();
+  });
+
+  const haloStrengthEl = el('label-halo-strength');
+  if (haloStrengthEl) {
+    haloStrengthEl.addEventListener('input', () => {
+      state.labelHaloStrength = Number(haloStrengthEl.value);
+      const valEl = el('label-halo-strength-val');
+      if (valEl) valEl.textContent = `${state.labelHaloStrength.toFixed(2).replace(/\.00$/, '.0')}×`;
+      renderLabels();
+      saveSettings();
+    });
+  }
+
+  const haloPickerContainer = el('label-halo-color-picker');
+  const haloBtn = el('label-halo-color-btn');
+  const haloWrap = el('label-halo-color-picker-wrap');
+  const haloReset = el('label-halo-color-reset');
+  if (haloPickerContainer) {
+    labelHaloColorPickerCtrl = mountColorPicker({
+      container: haloPickerContainer,
+      initialHex: getEffectiveTypographyColors().halo,
+      labelPrefix: 'Text halo',
+      onChange: (hex) => {
+        state.labelHaloColor = hex;
+        syncTypographyControls();
+        renderLabels();
+        saveSettings();
+      }
+    });
+  }
+  haloBtn?.addEventListener('click', () => {
+    const opening = haloWrap?.hidden;
+    closeAllTypoPickers();
+    if (opening && haloWrap) {
+      haloWrap.hidden = false;
+      haloBtn.setAttribute('aria-expanded', 'true');
+      syncTypographyControls();
+    }
+  });
+  haloReset?.addEventListener('click', () => {
+    state.labelHaloColor = null;
+    syncTypographyControls();
+    renderLabels();
+    saveSettings();
+  });
+
+  // Category controls
+  const catList = el('typo-category-list');
+  const toggleAllBtn = el('toggle-all-typo-cats-btn');
+  if (!catList) return;
+  catList.innerHTML = '';
+  labelCategoryColorPickerCtrls.clear();
+
+  const updateExpandAllLabel = () => {
+    if (!toggleAllBtn) return;
+    const bodies = catList.querySelectorAll('.typo-cat-body');
+    const allOpen = bodies.length > 0 && Array.from(bodies).every((b) => !b.hidden);
+    toggleAllBtn.textContent = allOpen ? 'Collapse all' : 'Expand all';
+  };
+
+  toggleAllBtn?.addEventListener('click', () => {
+    const bodies = Array.from(catList.querySelectorAll('.typo-cat-body'));
+    const allOpen = bodies.every((b) => !b.hidden);
+    const shouldOpen = !allOpen;
+    bodies.forEach((b) => { b.hidden = !shouldOpen; });
+    catList.querySelectorAll('.typo-cat-expand-btn').forEach((btn) => {
+      btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+    });
+    updateExpandAllLabel();
+  });
+
+  const initialColors = getEffectiveTypographyColors();
+
+  LABEL_CATEGORIES.forEach((cat) => {
+    const st = state.labelStyles[cat.id] || { ...DEFAULT_LABEL_STYLES[cat.id] };
+    state.labelStyles[cat.id] = st;
+
+    const block = document.createElement('div');
+    block.className = 'typo-cat-block';
+
+    const weightOptionsHtml = LABEL_WEIGHT_OPTIONS
+      .map((w) => `<option value="${w.value}">${w.label}</option>`)
+      .join('');
+
+    const cityDotsRowHtml = cat.id === 'city'
+      ? `<label class="toggle-row" for="typo-toggle-city-dots">
+           <span>Show city dots</span>
+           <input id="typo-toggle-city-dots" type="checkbox" ${state.showCityDots ? 'checked' : ''} />
+         </label>`
+      : '';
+
+    block.innerHTML = `
+      <div class="typo-cat-header">
+        <label class="toggle-row" for="typo-cat-show-${cat.id}">
+          <span>${cat.label}</span>
+          <input id="typo-cat-show-${cat.id}" type="checkbox" ${st.visible !== false ? 'checked' : ''} />
+        </label>
+        <button id="typo-cat-color-btn-${cat.id}" class="border-color-btn" type="button" aria-expanded="false"
+          aria-controls="typo-cat-picker-${cat.id}" aria-label="Change ${cat.label} color"
+          title="Change ${cat.label} color">
+          <span id="typo-cat-swatch-${cat.id}" class="border-color-swatch" style="background-color: ${initialColors[cat.id]}"></span>
+        </button>
+        <button id="typo-cat-expand-${cat.id}" class="typo-cat-expand-btn" type="button" aria-expanded="false"
+          aria-controls="typo-cat-body-${cat.id}" aria-label="Toggle ${cat.label} typography options" title="More options">▾</button>
+      </div>
+      <div id="typo-cat-picker-wrap-${cat.id}" class="border-picker-wrap" hidden>
+        <div class="border-picker-header">
+          <span>${cat.label} color</span>
+          <button id="typo-cat-color-reset-${cat.id}" class="label-icon-btn" type="button">Reset</button>
+        </div>
+        <div id="typo-cat-picker-${cat.id}" class="custom-color-picker" aria-label="${cat.label} color picker"></div>
+      </div>
+      <div id="typo-cat-body-${cat.id}" class="typo-cat-body" hidden>
+        <div class="row-2">
+          <div class="field">
+            <label class="field-label" for="typo-cat-weight-${cat.id}">Weight</label>
+            <select id="typo-cat-weight-${cat.id}" class="select">${weightOptionsHtml}</select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="typo-cat-scale-${cat.id}">
+              <span>Scale</span>
+              <span id="typo-cat-scale-val-${cat.id}" class="field-value">1.0×</span>
+            </label>
+            <input id="typo-cat-scale-${cat.id}" class="range" type="range" min="0.7" max="1.6" step="0.05" value="${st.scale}" />
+          </div>
+        </div>
+        ${cityDotsRowHtml}
+        <div class="typo-cat-toggles">
+          <label class="toggle-row" for="typo-cat-italic-${cat.id}">
+            <span>Italic</span>
+            <input id="typo-cat-italic-${cat.id}" type="checkbox" ${st.italic ? 'checked' : ''} />
+          </label>
+          <label class="toggle-row" for="typo-cat-drag-${cat.id}">
+            <span>Draggable</span>
+            <input id="typo-cat-drag-${cat.id}" type="checkbox" ${st.draggable ? 'checked' : ''} />
+          </label>
+        </div>
+        <div class="typo-cat-footer">
+          <button id="typo-cat-reset-${cat.id}" class="label-icon-btn" type="button">Reset ${cat.label}</button>
+        </div>
+      </div>
+    `;
+    catList.appendChild(block);
+
+    // Mount color picker reusing existing module
+    const pickerEl = el(`typo-cat-picker-${cat.id}`);
+    const ctrl = mountColorPicker({
+      container: pickerEl,
+      initialHex: initialColors[cat.id],
+      labelPrefix: cat.label,
+      onChange: (hex) => {
+        state.labelStyles[cat.id].color = hex;
+        syncTypographyControls();
+        renderLabels();
+        saveSettings();
+      }
+    });
+    labelCategoryColorPickerCtrls.set(cat.id, ctrl);
+
+    // Show toggle
+    el(`typo-cat-show-${cat.id}`)?.addEventListener('change', (e) => {
+      state.labelStyles[cat.id].visible = e.target.checked;
+      renderLabels();
+      saveSettings();
+    });
+
+    // Color swatch toggle & reset
+    const cBtn = el(`typo-cat-color-btn-${cat.id}`);
+    const cWrap = el(`typo-cat-picker-wrap-${cat.id}`);
+    cBtn?.addEventListener('click', () => {
+      const opening = cWrap?.hidden;
+      closeAllTypoPickers();
+      if (opening && cWrap) {
+        cWrap.hidden = false;
+        cBtn.setAttribute('aria-expanded', 'true');
+        syncTypographyControls();
+      }
+    });
+    el(`typo-cat-color-reset-${cat.id}`)?.addEventListener('click', () => {
+      state.labelStyles[cat.id].color = null;
+      syncTypographyControls();
+      renderLabels();
+      saveSettings();
+    });
+
+    // Expand / collapse body
+    const expandBtn = el(`typo-cat-expand-${cat.id}`);
+    const bodyEl = el(`typo-cat-body-${cat.id}`);
+    expandBtn?.addEventListener('click', () => {
+      const opening = bodyEl?.hidden;
+      if (bodyEl) bodyEl.hidden = !opening;
+      expandBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+      updateExpandAllLabel();
+    });
+
+    // Weight
+    el(`typo-cat-weight-${cat.id}`)?.addEventListener('change', (e) => {
+      state.labelStyles[cat.id].weight = e.target.value;
+      renderLabels();
+      saveSettings();
+    });
+
+    // Scale
+    const catScaleEl = el(`typo-cat-scale-${cat.id}`);
+    catScaleEl?.addEventListener('input', () => {
+      state.labelStyles[cat.id].scale = Number(catScaleEl.value);
+      const valEl = el(`typo-cat-scale-val-${cat.id}`);
+      if (valEl) valEl.textContent = `${state.labelStyles[cat.id].scale.toFixed(2).replace(/\.00$/, '.0')}×`;
+      renderLabels();
+      saveSettings();
+    });
+
+    // City dots mirror toggle (in Cities block)
+    if (cat.id === 'city') {
+      el('typo-toggle-city-dots')?.addEventListener('change', (e) => {
+        state.showCityDots = e.target.checked;
+        const mainToggle = el('toggle-city-dots');
+        if (mainToggle) mainToggle.checked = state.showCityDots;
+        el('label-layer')?.classList.toggle('hide-city-dots', !state.showCityDots);
+        renderLabels();
+        saveSettings();
+      });
+    }
+
+    // Italic & Draggable
+    el(`typo-cat-italic-${cat.id}`)?.addEventListener('change', (e) => {
+      state.labelStyles[cat.id].italic = e.target.checked;
+      renderLabels();
+      saveSettings();
+    });
+
+    el(`typo-cat-drag-${cat.id}`)?.addEventListener('change', (e) => {
+      state.labelStyles[cat.id].draggable = e.target.checked;
+      renderLabels();
+      saveSettings();
+    });
+
+    // Reset category to default
+    el(`typo-cat-reset-${cat.id}`)?.addEventListener('click', () => {
+      state.labelStyles[cat.id] = { ...DEFAULT_LABEL_STYLES[cat.id] };
+      syncTypographyControls();
+      renderLabels();
+      saveSettings();
+    });
+  });
+
+  syncTypographyControls();
+  updateExpandAllLabel();
 }
 
 function syncBorderColorControls() {
@@ -491,6 +892,34 @@ function loadSettings() {
   if (typeof data.fontFamily === 'string' && MAP_FONTS.some((f) => f.id === data.fontFamily)) {
     state.fontFamily = data.fontFamily;
   }
+  if (typeof data.labelScale === 'number' && Number.isFinite(data.labelScale)) {
+    state.labelScale = Math.max(0.7, Math.min(1.6, data.labelScale));
+  }
+  if (typeof data.labelGlobalBold === 'boolean') state.labelGlobalBold = data.labelGlobalBold;
+  if (typeof data.labelGlobalItalic === 'boolean') state.labelGlobalItalic = data.labelGlobalItalic;
+  if (typeof data.labelHaloEnabled === 'boolean') state.labelHaloEnabled = data.labelHaloEnabled;
+  state.labelHaloColor = normalizeHex(data.labelHaloColor);
+  if (typeof data.labelHaloStrength === 'number' && Number.isFinite(data.labelHaloStrength)) {
+    state.labelHaloStrength = Math.max(0.5, Math.min(2.0, data.labelHaloStrength));
+  }
+  state.labelStyles = cloneDefaultLabelStyles();
+  if (data.labelStyles && typeof data.labelStyles === 'object') {
+    for (const cat of LABEL_CATEGORIES) {
+      const saved = data.labelStyles[cat.id];
+      if (!saved || typeof saved !== 'object') continue;
+      const target = state.labelStyles[cat.id];
+      if (typeof saved.visible === 'boolean') target.visible = saved.visible;
+      target.color = normalizeHex(saved.color);
+      if (typeof saved.weight === 'string' && VALID_LABEL_WEIGHTS.has(saved.weight)) {
+        target.weight = saved.weight;
+      }
+      if (typeof saved.scale === 'number' && Number.isFinite(saved.scale)) {
+        target.scale = Math.max(0.7, Math.min(1.6, saved.scale));
+      }
+      if (typeof saved.italic === 'boolean') target.italic = saved.italic;
+      if (typeof saved.draggable === 'boolean') target.draggable = saved.draggable;
+    }
+  }
   if (typeof data.paperOpacity === 'number' && Number.isFinite(data.paperOpacity)) {
     state.paperOpacity = Math.max(0, Math.min(0.55, data.paperOpacity));
   }
@@ -526,7 +955,10 @@ function loadSettings() {
   if (typeof data.gridColor === 'string' && GRID_COLORS[data.gridColor]) {
     state.gridColor = data.gridColor;
   }
-  if (typeof data.gridStep === 'string' && ['auto', '0.25', '0.5', '1', '2'].includes(data.gridStep)) {
+  if (
+    typeof data.gridStep === 'string' &&
+    ['auto', '0.05', '0.1', '0.2', '0.25', '0.5', '1', '1.5', '2', '3', '4', '5', '10'].includes(data.gridStep)
+  ) {
     state.gridStep = data.gridStep;
   }
   if (typeof data.showGridLabels === 'boolean') state.showGridLabels = data.showGridLabels;
@@ -646,6 +1078,7 @@ function applySettingsToUI() {
   if (artboard) artboard.style.background = p.background;
 
   if (el('font-select')) el('font-select').value = state.fontFamily;
+  syncTypographyControls();
 
   const paperPct = Math.round(state.paperOpacity * 100);
   if (el('paper-opacity')) el('paper-opacity').value = String(paperPct);
@@ -702,6 +1135,7 @@ function applySettingsToUI() {
 
   // Labels
   if (el('toggle-city-dots')) el('toggle-city-dots').checked = state.showCityDots;
+  if (el('typo-toggle-city-dots')) el('typo-toggle-city-dots').checked = state.showCityDots;
   el('label-layer')?.classList.toggle('hide-city-dots', !state.showCityDots);
 
   // Export modal
@@ -879,6 +1313,8 @@ function initControls() {
     renderInset();
     saveSettings();
   });
+
+  initTypographyControls();
 
   // Grid colors dropdown
   const gridColorSel = el('grid-color-select');
@@ -1452,6 +1888,8 @@ function initControls() {
 
   el('toggle-city-dots').addEventListener('change', (e) => {
     state.showCityDots = e.target.checked;
+    const mirror = el('typo-toggle-city-dots');
+    if (mirror) mirror.checked = state.showCityDots;
     el('label-layer').classList.toggle('hide-city-dots', !state.showCityDots);
     renderLabels();
     saveSettings();
@@ -1617,6 +2055,7 @@ function applyPalette(paletteId) {
 
   el('artboard').style.background = p.background;
   syncBorderColorControls();
+  syncTypographyControls();
   applyOverlaysUI();
 
   if (map) {
@@ -1679,6 +2118,9 @@ function syncConditionalControls() {
   el('disputed-style-field').hidden = state.disputedBorderStyle === 'hidden';
   el('grid-options-group').hidden = !state.showGrid;
   el('inset-pos-field').hidden = !state.showInset;
+  if (el('label-halo-strength-field')) {
+    el('label-halo-strength-field').hidden = !state.labelHaloEnabled;
+  }
 }
 
 function applyOverlaysUI() {
@@ -1897,17 +2339,20 @@ function rebuildLabelNodes() {
   const hiddenLabels = [];
   const visibleLabels = [];
   for (const lbl of state.labels) {
-    if (!lbl.visible) hiddenLabels.push(lbl);
-    else visibleLabels.push(lbl);
+    const resolved = resolveLabelStyle(lbl, state, p, fontMeta);
+    const catStyle = state.labelStyles?.[resolved.category];
+    if (catStyle && catStyle.visible === false) continue;
+    if (!lbl.visible) hiddenLabels.push({ lbl, resolved });
+    else visibleLabels.push({ lbl, resolved });
   }
 
   // Build hidden-label hitboxes (never participate in collision)
-  for (const lbl of hiddenLabels) {
+  for (const { lbl, resolved } of hiddenLabels) {
     const node = document.createElement('div');
     node.className = 'map-label-node is-hidden-hitbox is-culled';
-    const labelWeight = lbl.type === 'water' ? 400 : (fontMeta?.weight || 700);
-    node.style.fontFamily = `"${state.fontFamily}", "Amiri", "Noto Naskh Arabic", sans-serif`;
-    node.style.fontWeight = String(labelWeight);
+    node.style.fontFamily = `"${resolved.fontFamily}", "Amiri", "Noto Naskh Arabic", sans-serif`;
+    node.style.fontWeight = String(resolved.fontWeight);
+    node.style.fontStyle = resolved.italic ? 'italic' : 'normal';
     node.style.transform = 'translate3d(0px, 0px, 0) translate(-50%, -50%)';
     const plainText = lbl.text.replace(/\n/g, ' ');
     node.title = `Hidden: ${plainText} (click to show)`;
@@ -1926,28 +2371,39 @@ function rebuildLabelNodes() {
 
   // Sort visible labels once by priority descending (tie-break: selected label first)
   visibleLabels.sort((a, b) => {
-    const diff = getLabelPriority(b) - getLabelPriority(a);
+    const diff = getLabelPriority(b.lbl) - getLabelPriority(a.lbl);
     if (diff !== 0) return diff;
-    if (a.id === selectedId) return -1;
-    if (b.id === selectedId) return 1;
+    if (a.lbl.id === selectedId) return -1;
+    if (b.lbl.id === selectedId) return 1;
     return 0;
   });
 
   // Build all visible nodes before measuring to avoid layout thrashing
-  for (const lbl of visibleLabels) {
+  for (const { lbl, resolved } of visibleLabels) {
     const node = document.createElement('div');
     node.className = 'map-label-node';
-    const labelWeight = lbl.type === 'water' ? 400 : (fontMeta?.weight || 700);
-    node.style.fontFamily = `"${state.fontFamily}", "Amiri", "Noto Naskh Arabic", sans-serif`;
-    node.style.fontWeight = String(labelWeight);
+    if (resolved.draggable) node.classList.add('is-draggable');
+    node.style.fontFamily = `"${resolved.fontFamily}", "Amiri", "Noto Naskh Arabic", sans-serif`;
+    node.style.fontWeight = String(resolved.fontWeight);
+    node.style.fontStyle = resolved.italic ? 'italic' : 'normal';
     node.style.transform = 'translate3d(0px, 0px, 0) translate(-50%, -50%)';
 
     if (lbl.id === selectedId) node.classList.add('is-selected');
     node.dataset.type = lbl.type;
-    node.style.fontSize = `${lbl.size}px`;
-    node.style.color = p.labelColors[lbl.type] || p.labelColors.custom;
-    node.style.textShadow = `0 0 3px ${p.haloColor}, 0 0 6px ${p.haloColor}, 1px 0 2px ${p.haloColor}, -1px 0 2px ${p.haloColor}`;
-    node.title = lbl.type === 'country'
+    node.style.fontSize = `${resolved.fontSize}px`;
+    node.style.color = resolved.color;
+    if (resolved.haloEnabled) {
+      const hs = resolved.haloStrength;
+      const hc = resolved.haloColor;
+      const b1 = (3 * hs).toFixed(1);
+      const b2 = (6 * hs).toFixed(1);
+      const o1 = (1 * hs).toFixed(1);
+      const b3 = (2 * hs).toFixed(1);
+      node.style.textShadow = `0 0 ${b1}px ${hc}, 0 0 ${b2}px ${hc}, ${o1}px 0 ${b3}px ${hc}, -${o1}px 0 ${b3}px ${hc}`;
+    } else {
+      node.style.textShadow = 'none';
+    }
+    node.title = resolved.draggable
       ? 'Drag to move | Left-click to hide | Right-click to edit'
       : 'Left-click to hide | Right-click to edit';
 
@@ -1961,7 +2417,7 @@ function rebuildLabelNodes() {
       node.textContent = lbl.text;
     }
 
-    attachLabelDrag(node, lbl);
+    attachLabelDrag(node, lbl, resolved.draggable);
     frag.appendChild(node);
 
     const entry = { lbl, node, w: 0, h: 0, shown: true, lastX: NaN, lastY: NaN };
@@ -2201,7 +2657,7 @@ function attachHiddenHitboxHandlers(node, lbl) {
   });
 }
 
-function attachLabelDrag(node, lbl) {
+function attachLabelDrag(node, lbl, isDraggable = false) {
   node.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -2213,7 +2669,7 @@ function attachLabelDrag(node, lbl) {
     document.querySelector('.tab-btn[data-tab="labels"]').click();
   });
 
-  if (lbl.type !== 'country') {
+  if (!isDraggable) {
     node.addEventListener('click', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
