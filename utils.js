@@ -1,6 +1,16 @@
 // Levant Map Studio — Texture, Inset Locator, Compass & High-Res PNG Export Compositor
 import { GRID_COLORS } from './data.js';
 import { INSET_BOUNDS, INSET_COUNTRIES } from './inset-natural-earth.js';
+import { normalizeHex } from './color-picker.js';
+
+export function hexToRgba(hex, alpha = 1) {
+  const norm = normalizeHex(hex);
+  if (!norm) return `rgba(58, 48, 37, ${alpha})`;
+  const r = parseInt(norm.slice(1, 3), 16);
+  const g = parseInt(norm.slice(3, 5), 16);
+  const b = parseInt(norm.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
 const MAJOR_WATER_IDS = new Set(['w-med', 'w-deadsea', 'w-assad', 'w-euphrates']);
 const MAJOR_CITY_IDS = new Set([
@@ -187,7 +197,11 @@ function findEdgeIntersectionX(points, targetX, minY, maxY) {
 
 export function drawCoordinateGrid(ctx, width, height, map, options = {}, scale = 1) {
   const bounds = map.getBounds();
-  const colorCfg = GRID_COLORS[options.colorId] || GRID_COLORS['survey-blue'];
+  const baseColorCfg = GRID_COLORS[options.colorId] || GRID_COLORS['survey-blue'];
+  const customHex = normalizeHex(options.customColor);
+  const colorCfg = customHex
+    ? { stroke: hexToRgba(customHex, 0.42), text: hexToRgba(customHex, 0.88) }
+    : baseColorCfg;
   const step = options.step === 'auto' || !options.step ? pickGridStep(bounds) : parseFloat(options.step);
   if (!Number.isFinite(step) || step <= 0) return;
 
@@ -349,7 +363,7 @@ function getInsetBaseCanvas(w, h, palette, fontFamily) {
   return off;
 }
 
-export function drawInsetLocator(ctx, x, y, w, h, mapBounds, palette, fontFamily) {
+export function drawInsetLocator(ctx, x, y, w, h, mapBounds, palette, fontFamily, customAccentColor = null) {
   const { minLng, maxLng, minLat, maxLat } = INSET_BOUNDS;
   const project = (lng, lat) => [
     x + ((lng - minLng) / (maxLng - minLng)) * w,
@@ -357,6 +371,10 @@ export function drawInsetLocator(ctx, x, y, w, h, mapBounds, palette, fontFamily
   ];
 
   const baseCanvas = getInsetBaseCanvas(w, h, palette, fontFamily);
+  const accentHex = normalizeHex(customAccentColor);
+  const highlightStroke = accentHex || palette.insetHighlight;
+  const highlightFill = accentHex ? hexToRgba(accentHex, 0.24) : 'rgba(184, 74, 50, 0.24)';
+  const frameStroke = accentHex || palette.frameColor;
 
   ctx.save();
   ctx.beginPath();
@@ -373,10 +391,10 @@ export function drawInsetLocator(ctx, x, y, w, h, mapBounds, palette, fontFamily
     const by = Math.max(y + 2, y1);
     const bw = Math.max(7, Math.min(x + w - 2, x2) - bx);
     const bh = Math.max(7, Math.min(y + h - 2, y2) - by);
-    ctx.fillStyle = 'rgba(184, 74, 50, 0.24)';
+    ctx.fillStyle = highlightFill;
     ctx.fillRect(bx, by, bw, bh);
     ctx.lineWidth = Math.max(1.6, w * 0.012);
-    ctx.strokeStyle = palette.insetHighlight;
+    ctx.strokeStyle = highlightStroke;
     ctx.strokeRect(bx, by, bw, bh);
   }
 
@@ -385,7 +403,7 @@ export function drawInsetLocator(ctx, x, y, w, h, mapBounds, palette, fontFamily
   // Crisp double inset border frame
   ctx.save();
   ctx.lineWidth = Math.max(1.4, w * 0.011);
-  ctx.strokeStyle = palette.frameColor;
+  ctx.strokeStyle = frameStroke;
   ctx.strokeRect(x, y, w, h);
   ctx.restore();
 }
@@ -478,6 +496,7 @@ export async function exportMapToPNG({
       map,
       {
         colorId: state.gridColor,
+        customColor: state.gridColorCustom,
         step: state.gridStep,
         showLabels: state.showGridLabels
       },
@@ -689,12 +708,13 @@ export async function exportMapToPNG({
 
   // 6. Atlas border frame
   if (state.showFrame) {
+    const frameColor = normalizeHex(state.frameColor) || palette.frameColor;
     const inset = 8 * scale;
     ctx.save();
-    ctx.strokeStyle = palette.frameColor;
+    ctx.strokeStyle = frameColor;
     ctx.lineWidth = 1.6 * scale;
     ctx.strokeRect(inset, inset, outW - inset * 2, outH - inset * 2);
-    ctx.strokeStyle = 'rgba(58, 48, 37, 0.45)';
+    ctx.strokeStyle = hexToRgba(frameColor, 0.45);
     ctx.lineWidth = 0.9 * scale;
     const inner = inset + 4 * scale;
     ctx.strokeRect(inner, inner, outW - inner * 2, outH - inner * 2);
@@ -704,7 +724,8 @@ export async function exportMapToPNG({
   // 7. Compass rose
   if (state.showCompass) {
     const r = Math.min(26, cssW * 0.04) * scale;
-    drawCompassRose(ctx, 20 * scale + r, 20 * scale + r, r, palette.frameColor, map.getBearing());
+    const compassColor = normalizeHex(state.compassColor) || palette.frameColor;
+    drawCompassRose(ctx, 20 * scale + r, 20 * scale + r, r, compassColor, map.getBearing());
   }
 
   // 8. Inset locator map
@@ -714,11 +735,12 @@ export async function exportMapToPNG({
     const margin = 18 * scale;
     const ix = state.insetPosition === 'left' ? margin : outW - iw - margin;
     const iy = outH - ih - margin;
-    drawInsetLocator(ctx, ix, iy, iw, ih, map.getBounds(), palette, fontFamily);
+    drawInsetLocator(ctx, ix, iy, iw, ih, map.getBounds(), palette, fontFamily, state.insetAccentColor);
   }
 
   // 9. Metric scale bar
   if (state.showScale) {
+    const scaleColor = normalizeHex(state.scaleBarColor) || '#2D241B';
     const sb = computeScaleBar(map);
     const sw = sb.px * scale;
     const padX = 6 * scale;
@@ -732,11 +754,11 @@ export async function exportMapToPNG({
     ctx.save();
     ctx.fillStyle = 'rgba(244, 236, 218, 0.78)';
     ctx.fillRect(sx, sy, boxW, boxH);
-    ctx.strokeStyle = 'rgba(58, 48, 37, 0.45)';
+    ctx.strokeStyle = hexToRgba(scaleColor, 0.45);
     ctx.lineWidth = Math.max(1, 0.9 * scale);
     ctx.strokeRect(sx, sy, boxW, boxH);
 
-    ctx.fillStyle = '#2D241B';
+    ctx.fillStyle = scaleColor;
     ctx.font = `600 ${Math.round(9.5 * scale)}px "IBM Plex Sans", sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
@@ -745,10 +767,10 @@ export async function exportMapToPNG({
     ctx.fillText(`${sb.km} km`, sx + padX + sw, sy + padY);
 
     const barY = sy + boxH - padY - 5 * scale;
-    ctx.strokeStyle = '#2D241B';
+    ctx.strokeStyle = scaleColor;
     ctx.lineWidth = 1.2 * scale;
     ctx.strokeRect(sx + padX, barY, sw, 4.5 * scale);
-    ctx.fillStyle = '#2D241B';
+    ctx.fillStyle = scaleColor;
     ctx.fillRect(sx + padX, barY, sw / 2, 4.5 * scale);
     ctx.restore();
   }

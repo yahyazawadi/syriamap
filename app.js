@@ -33,7 +33,8 @@ import {
   computeScaleBar,
   exportMapToPNG,
   getLabelPriority,
-  boxesOverlap
+  boxesOverlap,
+  hexToRgba
 } from './utils.js';
 
 const STORAGE_KEY = 'levant_map_studio_state_v1';
@@ -66,16 +67,24 @@ const PERSISTED_KEYS = [
   'admin4Color',
   'showGrid',
   'gridColor',
+  'gridColorCustom',
   'gridStep',
   'showGridLabels',
   'showRivers',
+  'riversColor',
   'showRoads',
+  'roadsColor',
   'showUrban',
+  'urbanColor',
   'showFrame',
+  'frameColor',
   'showInset',
   'insetPosition',
+  'insetAccentColor',
   'showCompass',
+  'compassColor',
   'showScale',
+  'scaleBarColor',
   // Draw tab
   'drawLinePattern',
   'drawLineColor',
@@ -111,14 +120,19 @@ const state = {
   terrainStrength: 1.0,
   showTerrain: false,
   showRivers: true,
+  riversColor: null,
   showRoads: true,
+  roadsColor: null,
   showAdmin4: true,
   admin4Color: null,
   showUrban: true,
+  urbanColor: null,
   showFolds: false,
   showFrame: true,
+  frameColor: null,
   showGrid: true,
   gridColor: 'survey-blue',
+  gridColorCustom: null,
   gridStep: 'auto',
   showGridLabels: true,
   disputedBorderStyle: 'dotted',
@@ -130,8 +144,11 @@ const state = {
   undofZoneColor: null,
   showInset: true,
   insetPosition: 'right',
+  insetAccentColor: null,
   showCompass: true,
+  compassColor: null,
   showScale: true,
+  scaleBarColor: null,
   exportScale: 2,
   center: null, // [lng, lat]
   zoom: null,
@@ -165,6 +182,14 @@ let disputedColorPickerCtrl = null;
 let golan1923ColorPickerCtrl = null;
 let undofZoneColorPickerCtrl = null;
 let admin4ColorPickerCtrl = null;
+let gridColorPickerCtrl = null;
+let riversColorPickerCtrl = null;
+let roadsColorPickerCtrl = null;
+let urbanColorPickerCtrl = null;
+let frameColorPickerCtrl = null;
+let insetColorPickerCtrl = null;
+let compassColorPickerCtrl = null;
+let scaleColorPickerCtrl = null;
 let overlayRafId = null;
 let overlayNeedsFull = false;
 let overlayNeedsCompass = false;
@@ -207,6 +232,14 @@ function refreshSavedColorsUI() {
   golan1923ColorPickerCtrl?.refreshSavedColors();
   undofZoneColorPickerCtrl?.refreshSavedColors();
   admin4ColorPickerCtrl?.refreshSavedColors();
+  gridColorPickerCtrl?.refreshSavedColors();
+  riversColorPickerCtrl?.refreshSavedColors();
+  roadsColorPickerCtrl?.refreshSavedColors();
+  urbanColorPickerCtrl?.refreshSavedColors();
+  frameColorPickerCtrl?.refreshSavedColors();
+  insetColorPickerCtrl?.refreshSavedColors();
+  compassColorPickerCtrl?.refreshSavedColors();
+  scaleColorPickerCtrl?.refreshSavedColors();
 }
 
 function mountColorPicker({ container, initialHex, labelPrefix, onChange }) {
@@ -234,12 +267,22 @@ function getEffectiveBorderColors() {
   const p = getPalette();
   const disputedCfg = DISPUTED_BORDER_STYLES[state.disputedBorderStyle] || DISPUTED_BORDER_STYLES.dotted;
   const undofFill = state.undofZoneColor || '#5F849E';
+  const gridPreset = GRID_COLORS[state.gridColor] || GRID_COLORS['survey-blue'];
   return {
     disputed: state.disputedBorderColor || disputedCfg.color || p.boundaryAdmin2,
     golan1923: state.golan1923Color || p.boundaryAdmin2,
     undofFill,
     undofLine: state.undofZoneColor ? darkenHex(state.undofZoneColor, 0.28) : '#3B5C73',
-    admin4: state.admin4Color || p.boundaryAdmin4
+    admin4: state.admin4Color || p.boundaryAdmin4,
+    grid: state.gridColorCustom || gridPreset.hex || '#5494B2',
+    rivers: state.riversColor || p.waterLine,
+    roadsMajor: state.roadsColor || p.roadMajor,
+    roadsMinor: state.roadsColor || p.roadMinor,
+    urban: state.urbanColor || p.urban,
+    frame: state.frameColor || p.frameColor,
+    inset: state.insetAccentColor || p.insetHighlight,
+    compass: state.compassColor || p.frameColor,
+    scale: state.scaleBarColor || '#2D241B'
   };
 }
 
@@ -262,19 +305,53 @@ function applyBorderColors() {
   if (map.getLayer('boundary-admin4')) {
     map.setPaintProperty('boundary-admin4', 'line-color', colors.admin4);
   }
+  if (map.getLayer('waterway-rivers')) {
+    map.setPaintProperty('waterway-rivers', 'line-color', colors.rivers);
+  }
+  if (map.getLayer('roads-major')) {
+    map.setPaintProperty('roads-major', 'line-color', colors.roadsMajor);
+  }
+  if (map.getLayer('roads-minor')) {
+    map.setPaintProperty('roads-minor', 'line-color', colors.roadsMinor);
+  }
+  if (map.getLayer('landuse-residential')) {
+    map.setPaintProperty('landuse-residential', 'fill-color', colors.urban);
+  }
 }
 
 function syncBorderColorControls() {
   const colors = getEffectiveBorderColors();
-  if (el('disputed-color-swatch')) el('disputed-color-swatch').style.backgroundColor = colors.disputed;
-  if (el('golan-1923-color-swatch')) el('golan-1923-color-swatch').style.backgroundColor = colors.golan1923;
-  if (el('undof-zone-color-swatch')) el('undof-zone-color-swatch').style.backgroundColor = colors.undofFill;
-  if (el('admin4-color-swatch')) el('admin4-color-swatch').style.backgroundColor = colors.admin4;
+  const swatches = [
+    ['disputed-color-swatch', colors.disputed],
+    ['golan-1923-color-swatch', colors.golan1923],
+    ['undof-zone-color-swatch', colors.undofFill],
+    ['admin4-color-swatch', colors.admin4],
+    ['grid-color-swatch', colors.grid],
+    ['rivers-color-swatch', colors.rivers],
+    ['roads-color-swatch', colors.roadsMajor],
+    ['urban-color-swatch', colors.urban],
+    ['frame-color-swatch', colors.frame],
+    ['inset-color-swatch', colors.inset],
+    ['compass-color-swatch', colors.compass],
+    ['scale-color-swatch', colors.scale]
+  ];
+  swatches.forEach(([id, hex]) => {
+    const node = el(id);
+    if (node) node.style.backgroundColor = hex;
+  });
 
   disputedColorPickerCtrl?.setHex(colors.disputed);
   golan1923ColorPickerCtrl?.setHex(colors.golan1923);
   undofZoneColorPickerCtrl?.setHex(colors.undofFill);
   admin4ColorPickerCtrl?.setHex(colors.admin4);
+  gridColorPickerCtrl?.setHex(colors.grid);
+  riversColorPickerCtrl?.setHex(colors.rivers);
+  roadsColorPickerCtrl?.setHex(colors.roadsMajor);
+  urbanColorPickerCtrl?.setHex(colors.urban);
+  frameColorPickerCtrl?.setHex(colors.frame);
+  insetColorPickerCtrl?.setHex(colors.inset);
+  compassColorPickerCtrl?.setHex(colors.compass);
+  scaleColorPickerCtrl?.setHex(colors.scale);
 }
 
 function buildPersistedData() {
@@ -433,6 +510,14 @@ function loadSettings() {
   state.golan1923Color = normalizeHex(data.golan1923Color);
   state.undofZoneColor = normalizeHex(data.undofZoneColor);
   state.admin4Color = normalizeHex(data.admin4Color);
+  state.gridColorCustom = normalizeHex(data.gridColorCustom);
+  state.riversColor = normalizeHex(data.riversColor);
+  state.roadsColor = normalizeHex(data.roadsColor);
+  state.urbanColor = normalizeHex(data.urbanColor);
+  state.frameColor = normalizeHex(data.frameColor);
+  state.insetAccentColor = normalizeHex(data.insetAccentColor);
+  state.compassColor = normalizeHex(data.compassColor);
+  state.scaleBarColor = normalizeHex(data.scaleBarColor);
   if (typeof data.showGrid === 'boolean') state.showGrid = data.showGrid;
   if (typeof data.gridColor === 'string' && GRID_COLORS[data.gridColor]) {
     state.gridColor = data.gridColor;
@@ -802,6 +887,8 @@ function initControls() {
   gridColorSel.value = state.gridColor;
   gridColorSel.addEventListener('change', () => {
     state.gridColor = gridColorSel.value;
+    state.gridColorCustom = null;
+    syncBorderColorControls();
     renderGrid();
     saveSettings();
   });
@@ -869,7 +956,7 @@ function initControls() {
     saveSettings();
   });
 
-  // Border & disputed line color pickers (shared cartographic color picker)
+  // Shared cartographic color pickers for Borders, Grid, Water/Roads/Urban, and Ornaments
   const borderColorConfigs = [
     {
       btnId: 'disputed-color-btn',
@@ -879,7 +966,8 @@ function initControls() {
       stateKey: 'disputedBorderColor',
       colorKey: 'disputed',
       labelPrefix: 'Golan / disputed border',
-      assignCtrl: (ctrl) => { disputedColorPickerCtrl = ctrl; }
+      assignCtrl: (ctrl) => { disputedColorPickerCtrl = ctrl; },
+      onUpdate: () => applyBorderColors()
     },
     {
       btnId: 'golan-1923-color-btn',
@@ -889,7 +977,8 @@ function initControls() {
       stateKey: 'golan1923Color',
       colorKey: 'golan1923',
       labelPrefix: '1923 line',
-      assignCtrl: (ctrl) => { golan1923ColorPickerCtrl = ctrl; }
+      assignCtrl: (ctrl) => { golan1923ColorPickerCtrl = ctrl; },
+      onUpdate: () => applyBorderColors()
     },
     {
       btnId: 'undof-zone-color-btn',
@@ -899,7 +988,8 @@ function initControls() {
       stateKey: 'undofZoneColor',
       colorKey: 'undofFill',
       labelPrefix: 'UNDOF buffer zone',
-      assignCtrl: (ctrl) => { undofZoneColorPickerCtrl = ctrl; }
+      assignCtrl: (ctrl) => { undofZoneColorPickerCtrl = ctrl; },
+      onUpdate: () => applyBorderColors()
     },
     {
       btnId: 'admin4-color-btn',
@@ -909,7 +999,96 @@ function initControls() {
       stateKey: 'admin4Color',
       colorKey: 'admin4',
       labelPrefix: 'Governorate / region lines',
-      assignCtrl: (ctrl) => { admin4ColorPickerCtrl = ctrl; }
+      assignCtrl: (ctrl) => { admin4ColorPickerCtrl = ctrl; },
+      onUpdate: () => applyBorderColors()
+    },
+    {
+      btnId: 'grid-color-btn',
+      wrapId: 'grid-color-picker-wrap',
+      pickerId: 'grid-color-picker',
+      resetId: 'grid-color-reset',
+      stateKey: 'gridColorCustom',
+      colorKey: 'grid',
+      labelPrefix: 'Coordinate grid',
+      assignCtrl: (ctrl) => { gridColorPickerCtrl = ctrl; },
+      onUpdate: () => renderGrid()
+    },
+    {
+      btnId: 'rivers-color-btn',
+      wrapId: 'rivers-color-picker-wrap',
+      pickerId: 'rivers-color-picker',
+      resetId: 'rivers-color-reset',
+      stateKey: 'riversColor',
+      colorKey: 'rivers',
+      labelPrefix: 'Rivers & waterways',
+      assignCtrl: (ctrl) => { riversColorPickerCtrl = ctrl; },
+      onUpdate: () => applyBorderColors()
+    },
+    {
+      btnId: 'roads-color-btn',
+      wrapId: 'roads-color-picker-wrap',
+      pickerId: 'roads-color-picker',
+      resetId: 'roads-color-reset',
+      stateKey: 'roadsColor',
+      colorKey: 'roadsMajor',
+      labelPrefix: 'Major roads',
+      assignCtrl: (ctrl) => { roadsColorPickerCtrl = ctrl; },
+      onUpdate: () => applyBorderColors()
+    },
+    {
+      btnId: 'urban-color-btn',
+      wrapId: 'urban-color-picker-wrap',
+      pickerId: 'urban-color-picker',
+      resetId: 'urban-color-reset',
+      stateKey: 'urbanColor',
+      colorKey: 'urban',
+      labelPrefix: 'Urban footprints',
+      assignCtrl: (ctrl) => { urbanColorPickerCtrl = ctrl; },
+      onUpdate: () => applyBorderColors()
+    },
+    {
+      btnId: 'frame-color-btn',
+      wrapId: 'frame-color-picker-wrap',
+      pickerId: 'frame-color-picker',
+      resetId: 'frame-color-reset',
+      stateKey: 'frameColor',
+      colorKey: 'frame',
+      labelPrefix: 'Double border atlas frame',
+      assignCtrl: (ctrl) => { frameColorPickerCtrl = ctrl; },
+      onUpdate: () => applyOverlaysUI()
+    },
+    {
+      btnId: 'inset-color-btn',
+      wrapId: 'inset-color-picker-wrap',
+      pickerId: 'inset-color-picker',
+      resetId: 'inset-color-reset',
+      stateKey: 'insetAccentColor',
+      colorKey: 'inset',
+      labelPrefix: 'Inset locator accent',
+      assignCtrl: (ctrl) => { insetColorPickerCtrl = ctrl; },
+      onUpdate: () => applyOverlaysUI()
+    },
+    {
+      btnId: 'compass-color-btn',
+      wrapId: 'compass-color-picker-wrap',
+      pickerId: 'compass-color-picker',
+      resetId: 'compass-color-reset',
+      stateKey: 'compassColor',
+      colorKey: 'compass',
+      labelPrefix: 'Compass rose',
+      assignCtrl: (ctrl) => { compassColorPickerCtrl = ctrl; },
+      onUpdate: () => applyOverlaysUI()
+    },
+    {
+      btnId: 'scale-color-btn',
+      wrapId: 'scale-color-picker-wrap',
+      pickerId: 'scale-color-picker',
+      resetId: 'scale-color-reset',
+      stateKey: 'scaleBarColor',
+      colorKey: 'scale',
+      labelPrefix: 'Metric scale bar',
+      assignCtrl: (ctrl) => { scaleColorPickerCtrl = ctrl; },
+      onUpdate: () => applyOverlaysUI()
     }
   ];
 
@@ -927,7 +1106,7 @@ function initControls() {
       onChange: (hex) => {
         state[cfg.stateKey] = hex;
         syncBorderColorControls();
-        applyBorderColors();
+        cfg.onUpdate();
         saveSettings();
       }
     });
@@ -951,7 +1130,7 @@ function initControls() {
     resetBtn?.addEventListener('click', () => {
       state[cfg.stateKey] = null;
       syncBorderColorControls();
-      applyBorderColors();
+      cfg.onUpdate();
       saveSettings();
     });
   });
@@ -1423,10 +1602,13 @@ function applyPalette(paletteId) {
     const style = buildMapLibreStyle(paletteId, {
       showTerrain: state.showTerrain,
       showRivers: state.showRivers,
+      riversColor: state.riversColor,
       showRoads: state.showRoads,
+      roadsColor: state.roadsColor,
       showAdmin4: state.showAdmin4,
       admin4Color: state.admin4Color,
       showUrban: state.showUrban,
+      urbanColor: state.urbanColor,
       terrainStrength: state.terrainStrength,
       disputedBorderStyle: state.disputedBorderStyle,
       disputedBorderColor: state.disputedBorderColor
@@ -1489,19 +1671,39 @@ function applyOverlaysUI() {
     ? `radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 56%, rgba(60,42,20,${p.vignetteStrength}) 100%)`
     : 'none';
   el('fold-overlay').classList.toggle('is-visible', state.showFolds);
-  el('atlas-frame').classList.toggle('is-hidden', !state.showFrame);
-  el('atlas-frame').style.borderColor = p.frameColor;
 
-  el('compass-rose').classList.toggle('is-hidden', !state.showCompass);
+  const frameColor = state.frameColor || p.frameColor;
+  const frameEl = el('atlas-frame');
+  frameEl.classList.toggle('is-hidden', !state.showFrame);
+  frameEl.style.borderColor = frameColor;
+  frameEl.style.boxShadow = `inset 0 0 0 3px rgba(244, 236, 218, 0.35), inset 0 0 0 4px ${hexToRgba(frameColor, 0.45)}`;
+
+  const compassEl = el('compass-rose');
+  compassEl.classList.toggle('is-hidden', !state.showCompass);
+  const compassColor = state.compassColor || p.frameColor;
+  compassEl.querySelectorAll('.compass-ink-stroke').forEach((node) => {
+    node.setAttribute('stroke', compassColor);
+  });
+  compassEl.querySelectorAll('.compass-ink-fill').forEach((node) => {
+    node.setAttribute('fill', compassColor);
+  });
 
   const inset = el('inset-locator');
   inset.classList.toggle('is-hidden', !state.showInset);
   inset.classList.toggle('pos-left', state.insetPosition === 'left');
-  inset.style.borderColor = p.frameColor;
+  inset.style.borderColor = state.insetAccentColor || p.frameColor;
 
+  const scaleColor = state.scaleBarColor || '#2D241B';
   const scaleEl = el('scale-bar-widget');
   scaleEl.classList.toggle('is-hidden', !state.showScale);
   scaleEl.classList.toggle('pos-right', state.insetPosition === 'left');
+  scaleEl.style.color = scaleColor;
+  scaleEl.style.borderColor = hexToRgba(scaleColor, 0.45);
+  const scaleLineEl = el('scale-bar-line');
+  if (scaleLineEl) {
+    scaleLineEl.style.borderColor = scaleColor;
+    scaleLineEl.style.background = `linear-gradient(to right, ${scaleColor} 50%, transparent 50%)`;
+  }
 
   renderGrid();
   renderInset();
@@ -1605,6 +1807,7 @@ function renderGrid() {
     map,
     {
       colorId: state.gridColor,
+      customColor: state.gridColorCustom,
       step: state.gridStep,
       showLabels: state.showGridLabels
     },
@@ -1625,7 +1828,8 @@ function renderInset() {
     cachedInsetCanvas.height,
     map.getBounds(),
     getPalette(),
-    state.fontFamily
+    state.fontFamily,
+    state.insetAccentColor
   );
 }
 
@@ -2717,10 +2921,13 @@ function initMap() {
     style: buildMapLibreStyle(state.paletteId, {
       showTerrain: state.showTerrain,
       showRivers: state.showRivers,
+      riversColor: state.riversColor,
       showRoads: state.showRoads,
+      roadsColor: state.roadsColor,
       showAdmin4: state.showAdmin4,
       admin4Color: state.admin4Color,
       showUrban: state.showUrban,
+      urbanColor: state.urbanColor,
       terrainStrength: state.terrainStrength,
       disputedBorderStyle: state.disputedBorderStyle,
       disputedBorderColor: state.disputedBorderColor

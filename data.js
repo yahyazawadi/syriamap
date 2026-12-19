@@ -79,9 +79,9 @@ export const MAP_FONTS = [
 ];
 
 export const GRID_COLORS = {
-  'survey-blue': { label: 'Survey Blue', stroke: 'rgba(84, 148, 178, 0.38)', text: 'rgba(54, 102, 126, 0.85)' },
-  'sepia': { label: 'Warm Sepia', stroke: 'rgba(130, 104, 72, 0.30)', text: 'rgba(92, 72, 48, 0.82)' },
-  'charcoal': { label: 'Faint Charcoal', stroke: 'rgba(42, 36, 29, 0.22)', text: 'rgba(42, 36, 29, 0.72)' }
+  'survey-blue': { label: 'Survey Blue', hex: '#5494B2', stroke: 'rgba(84, 148, 178, 0.38)', text: 'rgba(54, 102, 126, 0.85)' },
+  'sepia': { label: 'Warm Sepia', hex: '#826848', stroke: 'rgba(130, 104, 72, 0.30)', text: 'rgba(92, 72, 48, 0.82)' },
+  'charcoal': { label: 'Faint Charcoal', hex: '#2A241D', stroke: 'rgba(42, 36, 29, 0.22)', text: 'rgba(42, 36, 29, 0.72)' }
 };
 
 export const DISPUTED_BORDER_STYLES = {
@@ -436,7 +436,7 @@ export function buildMapLibreStyle(paletteId, options = {}) {
           visibility: showUrban ? 'visible' : 'none'
         },
         paint: {
-          'fill-color': p.urban,
+          'fill-color': options.urbanColor || p.urban,
           'fill-opacity': p.useSatelliteUnderlay ? 0.25 : 0.68
         }
       },
@@ -466,7 +466,7 @@ export function buildMapLibreStyle(paletteId, options = {}) {
           visibility: showRivers ? 'visible' : 'none'
         },
         paint: {
-          'line-color': p.waterLine,
+          'line-color': options.riversColor || p.waterLine,
           'line-width': [
             'interpolate', ['linear'], ['zoom'],
             5, 0.85,
@@ -515,7 +515,7 @@ export function buildMapLibreStyle(paletteId, options = {}) {
           'line-join': 'round'
         },
         paint: {
-          'line-color': p.roadMinor,
+          'line-color': options.roadsColor || p.roadMinor,
           'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.55, 12, 1.2],
           'line-opacity': 0.68
         }
@@ -532,7 +532,7 @@ export function buildMapLibreStyle(paletteId, options = {}) {
           'line-join': 'round'
         },
         paint: {
-          'line-color': p.roadMajor,
+          'line-color': options.roadsColor || p.roadMajor,
           'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.35, 6, 0.65, 9, 1.25, 12, 2.1],
           'line-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0.45, 6, 0.72, 10, 0.78]
         }
