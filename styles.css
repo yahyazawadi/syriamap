@@ -1130,6 +1130,10 @@ select:disabled {
   color: var(--ink);
 }
 
+.field .helper-note {
+  margin: 6px 0 0;
+}
+
 /* Feature list (lines & zones) */
 .feature-list {
   display: flex;

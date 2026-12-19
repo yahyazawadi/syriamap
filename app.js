@@ -407,12 +407,25 @@ function syncTypographyControls() {
     el('label-halo-strength-field').hidden = !state.labelHaloEnabled;
   }
 
-  const hasCategoryFontOverride = LABEL_CATEGORIES.some((cat) => {
-    const st = state.labelStyles[cat.id];
-    return Boolean(st && st.fontFamily && st.fontFamily !== 'default');
-  });
+  const overriddenCategories = LABEL_CATEGORIES
+    .filter((cat) => {
+      const st = state.labelStyles[cat.id];
+      return Boolean(st && st.fontFamily && st.fontFamily !== 'default');
+    })
+    .map((cat) => cat.label);
   const globalFontWrap = el('global-font-family-wrap');
-  if (globalFontWrap) globalFontWrap.hidden = hasCategoryFontOverride;
+  if (globalFontWrap) globalFontWrap.hidden = false;
+  const overrideNote = el('global-font-override-note');
+  if (overrideNote) {
+    if (overriddenCategories.length === 0) {
+      overrideNote.hidden = true;
+      overrideNote.textContent = '';
+    } else {
+      const verb = overriddenCategories.length === 1 ? 'uses its' : 'use their';
+      overrideNote.textContent = `${overriddenCategories.join(', ')} ${verb} own font.`;
+      overrideNote.hidden = false;
+    }
+  }
 
   for (const cat of LABEL_CATEGORIES) {
     const st = state.labelStyles[cat.id] || DEFAULT_LABEL_STYLES[cat.id];
