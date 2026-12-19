@@ -5,6 +5,7 @@ import {
   LABEL_CATEGORIES,
   LABEL_WEIGHT_OPTIONS,
   DEFAULT_LABEL_STYLES,
+  getLabelCategory,
   STYLE_PALETTES,
   GRID_COLORS,
   DISPUTED_BORDER_STYLES,
@@ -108,6 +109,7 @@ const PERSISTED_KEYS = [
   'labels',
   'showCityDots',
   'villageSplitMigrated',
+  'labelHierarchyMigrated',
 
   // Export modal
   'exportScale',
@@ -185,6 +187,7 @@ const state = {
   labels: INITIAL_LABELS.map((l) => ({ ...l })),
   showCityDots: true,
   villageSplitMigrated: true,
+  labelHierarchyMigrated: true,
   selectedLabelId: null,
   interactionMode: null, // null | 'add-label' | 'draw-line' | 'draw-zone'
   draftCoords: [],
@@ -385,6 +388,25 @@ function getAvailableWeightOptions(fontFamily) {
   return LABEL_WEIGHT_OPTIONS.filter((w) => w.value === 'default' || !allowed || allowed.has(w.value));
 }
 
+function formatCategoryScaleLabel(catId, catScale) {
+  const multStr = `${catScale.toFixed(2).replace(/\.00$/, '.0')}×`;
+  const globalScale = (typeof state.labelScale === 'number' && Number.isFinite(state.labelScale))
+    ? state.labelScale
+    : 1.0;
+  let minPx = Infinity;
+  let maxPx = -Infinity;
+  for (const lbl of state.labels) {
+    if (getLabelCategory(lbl.type) !== catId) continue;
+    const baseSize = (typeof lbl.size === 'number' && Number.isFinite(lbl.size)) ? lbl.size : 13;
+    const px = Math.round(baseSize * globalScale * catScale);
+    if (px < minPx) minPx = px;
+    if (px > maxPx) maxPx = px;
+  }
+  if (!Number.isFinite(minPx)) return multStr;
+  const pxStr = minPx === maxPx ? `${minPx}px` : `${minPx}–${maxPx}px`;
+  return `${multStr} · ${pxStr}`;
+}
+
 function syncTypographyControls() {
   const scaleEl = el('label-global-scale');
   const scaleValEl = el('label-global-scale-val');
@@ -464,7 +486,7 @@ function syncTypographyControls() {
     const catScaleEl = el(`typo-cat-scale-${cat.id}`);
     const catScaleValEl = el(`typo-cat-scale-val-${cat.id}`);
     if (catScaleEl) catScaleEl.value = String(st.scale);
-    if (catScaleValEl) catScaleValEl.textContent = `${st.scale.toFixed(2).replace(/\.00$/, '.0')}×`;
+    if (catScaleValEl) catScaleValEl.textContent = formatCategoryScaleLabel(cat.id, st.scale);
 
     const italicCb = el(`typo-cat-italic-${cat.id}`);
     if (italicCb) italicCb.checked = Boolean(st.italic);
@@ -498,6 +520,10 @@ function initTypographyControls() {
       state.labelScale = Number(globalScaleEl.value);
       const valEl = el('label-global-scale-val');
       if (valEl) valEl.textContent = `${state.labelScale.toFixed(2).replace(/\.00$/, '.0')}×`;
+      for (const cat of LABEL_CATEGORIES) {
+        const catValEl = el(`typo-cat-scale-val-${cat.id}`);
+        if (catValEl) catValEl.textContent = formatCategoryScaleLabel(cat.id, state.labelStyles[cat.id].scale);
+      }
       renderLabels();
       saveSettings();
     });
@@ -745,7 +771,7 @@ function initTypographyControls() {
     catScaleEl?.addEventListener('input', () => {
       state.labelStyles[cat.id].scale = Number(catScaleEl.value);
       const valEl = el(`typo-cat-scale-val-${cat.id}`);
-      if (valEl) valEl.textContent = `${state.labelStyles[cat.id].scale.toFixed(2).replace(/\.00$/, '.0')}×`;
+      if (valEl) valEl.textContent = formatCategoryScaleLabel(cat.id, state.labelStyles[cat.id].scale);
       renderLabels();
       saveSettings();
     });
@@ -857,7 +883,7 @@ function saveSettings(immediate = false) {
   }, SAVE_DEBOUNCE_MS);
 }
 
-function mergeLabels(savedLabels, { migrateVillageSplit = false } = {}) {
+function mergeLabels(savedLabels, { migrateVillageSplit = false, migrateHierarchy = false } = {}) {
   const defaults = INITIAL_LABELS.map((l) => ({ ...l }));
   if (!Array.isArray(savedLabels)) return defaults;
 
@@ -879,7 +905,11 @@ function mergeLabels(savedLabels, { migrateVillageSplit = false } = {}) {
       lbl.type = saved.type;
     }
     if (typeof saved.size === 'number' && Number.isFinite(saved.size)) {
-      lbl.size = Math.max(9, Math.min(38, saved.size));
+      const isLegacyVillageSize = migrateHierarchy && lbl.type === 'village' && saved.size === 10;
+      const isLegacyCitySize = migrateHierarchy && lbl.type === 'city' && (saved.size === 10 || saved.size === 11);
+      if (!isLegacyVillageSize && !isLegacyCitySize) {
+        lbl.size = Math.max(9, Math.min(38, saved.size));
+      }
     }
     if (typeof saved.visible === 'boolean') lbl.visible = saved.visible;
     if (typeof saved.lng === 'number' && Number.isFinite(saved.lng)) lbl.lng = saved.lng;
@@ -1067,11 +1097,16 @@ function loadSettings() {
 
   // Labels
   const needsVillageMigration = data.villageSplitMigrated !== true;
+  const needsHierarchyMigration = data.labelHierarchyMigrated !== true;
   if (Array.isArray(data.labels)) {
-    state.labels = mergeLabels(data.labels, { migrateVillageSplit: needsVillageMigration });
+    state.labels = mergeLabels(data.labels, {
+      migrateVillageSplit: needsVillageMigration,
+      migrateHierarchy: needsHierarchyMigration
+    });
   }
   state.villageSplitMigrated = true;
-  if (needsVillageMigration) {
+  state.labelHierarchyMigrated = true;
+  if (needsVillageMigration || needsHierarchyMigration) {
     saveSettings();
   }
   const hasSavedCityShowDot = typeof data.labelStyles?.city?.showDot === 'boolean';
