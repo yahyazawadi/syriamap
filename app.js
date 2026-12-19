@@ -146,6 +146,15 @@ let baseBannerText = '';
 let saveTimer = null;
 let lineColorPickerCtrl = null;
 let zoneColorPickerCtrl = null;
+let overlayRafId = null;
+let overlayNeedsFull = false;
+let overlayNeedsCompass = false;
+let lastScaleKm = null;
+let lastScalePx = null;
+let lastCompassBearing = null;
+const labelNodes = new Map();
+let visibleLabelEntries = [];
+let hiddenLabelEntries = [];
 
 const el = (id) => document.getElementById(id);
 
@@ -1639,12 +1648,31 @@ function applyArtboardSize() {
   if (map) {
     requestAnimationFrame(() => {
       map.resize();
-      renderGrid();
-      renderLabels();
-      renderInset();
-      renderScaleBar();
+      scheduleOverlayUpdate(true);
     });
   }
+}
+
+function scheduleOverlayUpdate(full = true) {
+  if (full) overlayNeedsFull = true;
+  overlayNeedsCompass = true;
+  if (overlayRafId !== null) return;
+  overlayRafId = requestAnimationFrame(() => {
+    overlayRafId = null;
+    const doFull = overlayNeedsFull;
+    const doCompass = overlayNeedsCompass;
+    overlayNeedsFull = false;
+    overlayNeedsCompass = false;
+    if (doFull) {
+      renderGrid();
+      positionLabels();
+      renderInset();
+      renderScaleBar();
+    }
+    if (doCompass) {
+      renderCompass();
+    }
+  });
 }
 
 function renderGrid() {
@@ -1689,80 +1717,88 @@ function renderInset() {
 
 function renderCompass() {
   if (!map) return;
+  const bearing = Math.round(-map.getBearing()) || 0;
+  if (bearing === lastCompassBearing) return;
   const svg = el('compass-rose')?.querySelector('svg');
   if (!svg) return;
-  svg.style.transform = `rotate(${-map.getBearing()}deg)`;
+  lastCompassBearing = bearing;
+  svg.style.transform = `rotate(${bearing}deg)`;
 }
 
 function renderScaleBar() {
   if (!map || !state.showScale) return;
   const sb = computeScaleBar(map);
+  if (sb.km === lastScaleKm && sb.px === lastScalePx) return;
+  lastScaleKm = sb.km;
+  lastScalePx = sb.px;
   el('scale-km-label').textContent = `${sb.km} km`;
   el('scale-bar-line').style.width = `${sb.px}px`;
 }
 
-function renderLabels() {
+function rebuildLabelNodes() {
   if (!map) return;
   const layer = el('label-layer');
+  if (!layer) return;
+
   const p = getPalette();
-  const w = map.getCanvas().clientWidth;
-  const h = map.getCanvas().clientHeight;
   const fontMeta = MAP_FONTS.find((f) => f.id === state.fontFamily);
   const selectedId = state.selectedLabelId;
 
+  labelNodes.clear();
+  visibleLabelEntries = [];
+  hiddenLabelEntries = [];
   layer.innerHTML = '';
 
-  const visibleLabels = [];
+  const frag = document.createDocumentFragment();
+
   const hiddenLabels = [];
+  const visibleLabels = [];
+  for (const lbl of state.labels) {
+    if (!lbl.visible) hiddenLabels.push(lbl);
+    else visibleLabels.push(lbl);
+  }
 
-  state.labels.forEach((lbl) => {
-    const pt = map.project([lbl.lng, lbl.lat]);
-    if (pt.x < -80 || pt.y < -80 || pt.x > w + 80 || pt.y > h + 80) return;
-    if (!lbl.visible) {
-      hiddenLabels.push({ lbl, pt });
-    } else {
-      visibleLabels.push({ lbl, pt });
-    }
-  });
-
-  // Render hidden-label hitboxes unchanged (never participate in collision)
-  hiddenLabels.forEach(({ lbl, pt }) => {
+  // Build hidden-label hitboxes (never participate in collision)
+  for (const lbl of hiddenLabels) {
     const node = document.createElement('div');
-    node.className = 'map-label-node';
-    node.style.left = `${pt.x}px`;
-    node.style.top = `${pt.y}px`;
+    node.className = 'map-label-node is-hidden-hitbox';
     const labelWeight = lbl.type === 'water' ? 400 : (fontMeta?.weight || 700);
     node.style.fontFamily = `"${state.fontFamily}", "Amiri", "Noto Naskh Arabic", sans-serif`;
     node.style.fontWeight = String(labelWeight);
-    node.classList.add('is-hidden-hitbox');
-    node.title = `Hidden: ${lbl.text.replace(/\n/g, ' ')} (click to show)`;
-    node.setAttribute('aria-label', `Show hidden label ${lbl.text.replace(/\n/g, ' ')}`);
+    node.style.transform = 'translate3d(0px, 0px, 0) translate(-50%, -50%)';
+    node.style.display = 'none';
+    const plainText = lbl.text.replace(/\n/g, ' ');
+    node.title = `Hidden: ${plainText} (click to show)`;
+    node.setAttribute('aria-label', `Show hidden label ${plainText}`);
     const ghost = document.createElement('span');
     ghost.className = 'hitbox-ghost';
-    ghost.textContent = lbl.text.replace(/\n/g, ' ');
+    ghost.textContent = plainText;
     node.appendChild(ghost);
     attachHiddenHitboxHandlers(node, lbl);
-    layer.appendChild(node);
-  });
+    frag.appendChild(node);
 
-  // Sort visible labels by priority descending (tie-break: selected label first)
+    const entry = { lbl, node, w: 0, h: 0, shown: false, lastX: NaN, lastY: NaN };
+    labelNodes.set(lbl.id, entry);
+    hiddenLabelEntries.push(entry);
+  }
+
+  // Sort visible labels once by priority descending (tie-break: selected label first)
   visibleLabels.sort((a, b) => {
-    const diff = getLabelPriority(b.lbl) - getLabelPriority(a.lbl);
+    const diff = getLabelPriority(b) - getLabelPriority(a);
     if (diff !== 0) return diff;
-    if (a.lbl.id === selectedId) return -1;
-    if (b.lbl.id === selectedId) return 1;
+    if (a.id === selectedId) return -1;
+    if (b.id === selectedId) return 1;
     return 0;
   });
 
-  // Append all visible nodes in priority order before measuring to avoid layout thrashing
-  const candidateNodes = visibleLabels.map(({ lbl, pt }) => {
+  // Build all visible nodes before measuring to avoid layout thrashing
+  for (const lbl of visibleLabels) {
     const node = document.createElement('div');
     node.className = 'map-label-node';
-    node.style.left = `${pt.x}px`;
-    node.style.top = `${pt.y}px`;
     const labelWeight = lbl.type === 'water' ? 400 : (fontMeta?.weight || 700);
     node.style.fontFamily = `"${state.fontFamily}", "Amiri", "Noto Naskh Arabic", sans-serif`;
     node.style.fontWeight = String(labelWeight);
+    node.style.transform = 'translate3d(0px, 0px, 0) translate(-50%, -50%)';
 
     if (lbl.id === selectedId) node.classList.add('is-selected');
     node.dataset.type = lbl.type;
@@ -1784,33 +1820,99 @@ function renderLabels() {
     }
 
     attachLabelDrag(node, lbl);
-    layer.appendChild(node);
-    return node;
-  });
+    frag.appendChild(node);
 
-  // Measure bounding boxes and remove colliding lower-priority labels (6px margin)
-  const acceptedBoxes = [];
-  const collisionPad = 6;
-  const toRemove = [];
+    const entry = { lbl, node, w: 0, h: 0, shown: true, lastX: NaN, lastY: NaN };
+    labelNodes.set(lbl.id, entry);
+    visibleLabelEntries.push(entry);
+  }
 
-  for (const node of candidateNodes) {
-    const rect = node.getBoundingClientRect();
-    const box = {
-      left: rect.left,
-      top: rect.top,
-      right: rect.right,
-      bottom: rect.bottom
-    };
-    if (acceptedBoxes.some((accepted) => boxesOverlap(box, accepted, collisionPad))) {
-      toRemove.push(node);
-    } else {
-      acceptedBoxes.push(box);
+  layer.appendChild(frag);
+
+  // Single read pass: measure & cache each visible label's natural { w, h } once
+  for (const entry of visibleLabelEntries) {
+    const rect = entry.node.getBoundingClientRect();
+    entry.w = rect.width;
+    entry.h = rect.height;
+  }
+}
+
+function positionLabels() {
+  if (!map) return;
+  const canvas = map.getCanvas();
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const margin = 80;
+
+  // Position hidden-label hitboxes (no collision)
+  for (const entry of hiddenLabelEntries) {
+    const pt = map.project([entry.lbl.lng, entry.lbl.lat]);
+    if (pt.x < -margin || pt.y < -margin || pt.x > w + margin || pt.y > h + margin) {
+      if (entry.shown) {
+        entry.node.style.display = 'none';
+        entry.shown = false;
+      }
+      continue;
+    }
+    if (!entry.shown) {
+      entry.node.style.display = '';
+      entry.shown = true;
+    }
+    if (Math.abs(pt.x - entry.lastX) > 0.05 || Math.abs(pt.y - entry.lastY) > 0.05) {
+      entry.lastX = pt.x;
+      entry.lastY = pt.y;
+      entry.node.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0) translate(-50%, -50%)`;
     }
   }
 
-  for (const node of toRemove) {
-    node.remove();
+  // Priority-based pure-math collision detection using cached { w, h }
+  const acceptedBoxes = [];
+  const collisionPad = 6;
+
+  for (const entry of visibleLabelEntries) {
+    const pt = map.project([entry.lbl.lng, entry.lbl.lat]);
+    if (pt.x < -margin || pt.y < -margin || pt.x > w + margin || pt.y > h + margin) {
+      if (entry.shown) {
+        entry.node.style.display = 'none';
+        entry.shown = false;
+      }
+      continue;
+    }
+
+    const halfW = entry.w * 0.5;
+    const halfH = entry.h * 0.5;
+    const box = {
+      left: pt.x - halfW,
+      right: pt.x + halfW,
+      top: pt.y - halfH,
+      bottom: pt.y + halfH
+    };
+
+    if (acceptedBoxes.some((accepted) => boxesOverlap(box, accepted, collisionPad))) {
+      if (entry.shown) {
+        entry.node.style.display = 'none';
+        entry.shown = false;
+      }
+      continue;
+    }
+
+    acceptedBoxes.push(box);
+    if (!entry.shown) {
+      entry.node.style.display = '';
+      entry.shown = true;
+    }
+    if (Math.abs(pt.x - entry.lastX) > 0.05 || Math.abs(pt.y - entry.lastY) > 0.05) {
+      entry.lastX = pt.x;
+      entry.lastY = pt.y;
+      entry.node.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0) translate(-50%, -50%)`;
+    }
   }
+}
+
+function renderLabels() {
+  if (!map) return;
+  rebuildLabelNodes();
+  positionLabels();
 }
 
 function attachHiddenHitboxHandlers(node, lbl) {
@@ -1885,8 +1987,7 @@ function attachLabelDrag(node, lbl) {
     const ll = map.unproject([x, y]);
     lbl.lng = ll.lng;
     lbl.lat = ll.lat;
-    node.style.left = `${x}px`;
-    node.style.top = `${y}px`;
+    node.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
   });
 
   const finishPointer = (e) => {
@@ -1897,7 +1998,12 @@ function attachLabelDrag(node, lbl) {
     }
     if (moved) {
       saveSettings();
-      renderLabels();
+      const entry = labelNodes.get(lbl.id);
+      if (entry) {
+        entry.lastX = NaN;
+        entry.lastY = NaN;
+      }
+      positionLabels();
     } else if (e.type === 'pointerup') {
       lbl.visible = false;
       if (state.selectedLabelId === lbl.id) {
@@ -2695,6 +2801,14 @@ function initMap() {
     renderInset();
     renderScaleBar();
     renderCompass();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (map) {
+          renderLabels();
+          renderInset();
+        }
+      });
+    }
   });
 
   map.on('error', (e) => {
@@ -2704,11 +2818,7 @@ function initMap() {
   });
 
   map.on('move', () => {
-    renderGrid();
-    renderLabels();
-    renderInset();
-    renderScaleBar();
-    renderCompass();
+    scheduleOverlayUpdate(true);
   });
 
   map.on('moveend', () => {
@@ -2721,14 +2831,11 @@ function initMap() {
   });
 
   map.on('rotate', () => {
-    renderCompass();
+    scheduleOverlayUpdate(false);
   });
 
   map.on('resize', () => {
-    renderGrid();
-    renderLabels();
-    renderInset();
-    renderScaleBar();
+    scheduleOverlayUpdate(true);
   });
 
   map.on('click', (e) => {

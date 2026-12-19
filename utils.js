@@ -273,6 +273,79 @@ export function drawCoordinateGrid(ctx, width, height, map, options = {}, scale 
   ctx.restore();
 }
 
+const insetBaseCache = new Map();
+const MAX_INSET_CACHE = 12;
+
+if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => {
+    insetBaseCache.clear();
+  });
+}
+
+function getInsetBaseCanvas(w, h, palette, fontFamily) {
+  const key = `${w}x${h}|${palette.id}|${fontFamily}`;
+  const cached = insetBaseCache.get(key);
+  if (cached) return cached;
+
+  const { minLng, maxLng, minLat, maxLat } = INSET_BOUNDS;
+  const project = (lng, lat) => [
+    ((lng - minLng) / (maxLng - minLng)) * w,
+    (1 - (lat - minLat) / (maxLat - minLat)) * h
+  ];
+
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+
+  // Ocean background
+  octx.fillStyle = palette.insetOcean;
+  octx.fillRect(0, 0, w, h);
+
+  // Countries (real Natural Earth 50m MultiPolygons)
+  const strokeW = Math.max(0.6, w * 0.0045);
+  for (const country of INSET_COUNTRIES) {
+    octx.beginPath();
+    for (const ring of country.polys) {
+      ring.forEach(([lng, lat], idx) => {
+        const [px, py] = project(lng, lat);
+        if (idx === 0) octx.moveTo(px, py);
+        else octx.lineTo(px, py);
+      });
+      octx.closePath();
+    }
+    octx.fillStyle = country.highlight ? '#E6D0A0' : palette.insetLand;
+    octx.fill();
+    octx.lineWidth = strokeW;
+    octx.strokeStyle = 'rgba(58, 48, 37, 0.72)';
+    octx.stroke();
+  }
+
+  // Subtle Arabic country labels with delicate parchment halo
+  octx.textAlign = 'center';
+  octx.textBaseline = 'middle';
+  octx.direction = 'rtl';
+  octx.lineJoin = 'round';
+  const labelSize = Math.max(9, Math.round(w * 0.068));
+  octx.font = `400 ${labelSize}px "${fontFamily}", "Majalla", "Amiri", sans-serif`;
+  for (const country of INSET_COUNTRIES) {
+    if (!country.name || !country.labelPos) continue;
+    const [lx, ly] = project(country.labelPos[0], country.labelPos[1]);
+    octx.strokeStyle = 'rgba(245, 240, 227, 0.85)';
+    octx.lineWidth = Math.max(1.8, w * 0.014);
+    octx.strokeText(country.name, lx, ly);
+    octx.fillStyle = '#2B231A';
+    octx.fillText(country.name, lx, ly);
+  }
+
+  if (insetBaseCache.size >= MAX_INSET_CACHE) {
+    const oldestKey = insetBaseCache.keys().next().value;
+    insetBaseCache.delete(oldestKey);
+  }
+  insetBaseCache.set(key, off);
+  return off;
+}
+
 export function drawInsetLocator(ctx, x, y, w, h, mapBounds, palette, fontFamily) {
   const { minLng, maxLng, minLat, maxLat } = INSET_BOUNDS;
   const project = (lng, lat) => [
@@ -280,50 +353,14 @@ export function drawInsetLocator(ctx, x, y, w, h, mapBounds, palette, fontFamily
     y + (1 - (lat - minLat) / (maxLat - minLat)) * h
   ];
 
+  const baseCanvas = getInsetBaseCanvas(w, h, palette, fontFamily);
+
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
 
-  // Ocean background
-  ctx.fillStyle = palette.insetOcean;
-  ctx.fillRect(x, y, w, h);
-
-  // Countries (real Natural Earth 50m MultiPolygons)
-  const strokeW = Math.max(0.6, w * 0.0045);
-  for (const country of INSET_COUNTRIES) {
-    ctx.beginPath();
-    for (const ring of country.polys) {
-      ring.forEach(([lng, lat], idx) => {
-        const [px, py] = project(lng, lat);
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      ctx.closePath();
-    }
-    ctx.fillStyle = country.highlight ? '#E6D0A0' : palette.insetLand;
-    ctx.fill();
-    ctx.lineWidth = strokeW;
-    ctx.strokeStyle = 'rgba(58, 48, 37, 0.72)';
-    ctx.stroke();
-  }
-
-  // Subtle Arabic country labels with delicate parchment halo
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.direction = 'rtl';
-  ctx.lineJoin = 'round';
-  const labelSize = Math.max(9, Math.round(w * 0.068));
-  ctx.font = `400 ${labelSize}px "${fontFamily}", "Majalla", "Amiri", sans-serif`;
-  for (const country of INSET_COUNTRIES) {
-    if (!country.name || !country.labelPos) continue;
-    const [lx, ly] = project(country.labelPos[0], country.labelPos[1]);
-    ctx.strokeStyle = 'rgba(245, 240, 227, 0.85)';
-    ctx.lineWidth = Math.max(1.8, w * 0.014);
-    ctx.strokeText(country.name, lx, ly);
-    ctx.fillStyle = '#2B231A';
-    ctx.fillText(country.name, lx, ly);
-  }
+  ctx.drawImage(baseCanvas, x, y, w, h);
 
   // Active viewport highlight box
   if (mapBounds) {
