@@ -107,6 +107,7 @@ const PERSISTED_KEYS = [
   // Labels
   'labels',
   'showCityDots',
+  'villageSplitMigrated',
 
   // Export modal
   'exportScale',
@@ -183,6 +184,7 @@ const state = {
   pitch: 0,
   labels: INITIAL_LABELS.map((l) => ({ ...l })),
   showCityDots: true,
+  villageSplitMigrated: true,
   selectedLabelId: null,
   interactionMode: null, // null | 'add-label' | 'draw-line' | 'draw-zone'
   draftCoords: [],
@@ -855,7 +857,7 @@ function saveSettings(immediate = false) {
   }, SAVE_DEBOUNCE_MS);
 }
 
-function mergeLabels(savedLabels) {
+function mergeLabels(savedLabels, { migrateVillageSplit = false } = {}) {
   const defaults = INITIAL_LABELS.map((l) => ({ ...l }));
   if (!Array.isArray(savedLabels)) return defaults;
 
@@ -872,7 +874,10 @@ function mergeLabels(savedLabels) {
     const saved = savedById.get(lbl.id);
     if (!saved) continue;
     if (typeof saved.text === 'string') lbl.text = saved.text;
-    if (typeof saved.type === 'string' && VALID_LABEL_TYPES.has(saved.type)) lbl.type = saved.type;
+    const isLegacyVillageType = migrateVillageSplit && lbl.type === 'village' && saved.type === 'city';
+    if (!isLegacyVillageType && typeof saved.type === 'string' && VALID_LABEL_TYPES.has(saved.type)) {
+      lbl.type = saved.type;
+    }
     if (typeof saved.size === 'number' && Number.isFinite(saved.size)) {
       lbl.size = Math.max(9, Math.min(38, saved.size));
     }
@@ -1061,8 +1066,13 @@ function loadSettings() {
   }
 
   // Labels
+  const needsVillageMigration = data.villageSplitMigrated !== true;
   if (Array.isArray(data.labels)) {
-    state.labels = mergeLabels(data.labels);
+    state.labels = mergeLabels(data.labels, { migrateVillageSplit: needsVillageMigration });
+  }
+  state.villageSplitMigrated = true;
+  if (needsVillageMigration) {
+    saveSettings();
   }
   const hasSavedCityShowDot = typeof data.labelStyles?.city?.showDot === 'boolean';
   if (typeof data.showCityDots === 'boolean') {
