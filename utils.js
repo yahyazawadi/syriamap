@@ -155,6 +155,36 @@ export function pickGridStep(bounds) {
   return 2;
 }
 
+function findEdgeIntersectionY(points, targetY, minX, maxX) {
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const dy = b.y - a.y;
+    if (Math.abs(dy) < 1e-6) continue;
+    const t = (targetY - a.y) / dy;
+    if (t >= 0 && t <= 1) {
+      const x = a.x + t * (b.x - a.x);
+      if (x > minX && x < maxX) return { x, y: targetY };
+    }
+  }
+  return null;
+}
+
+function findEdgeIntersectionX(points, targetX, minY, maxY) {
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const dx = b.x - a.x;
+    if (Math.abs(dx) < 1e-6) continue;
+    const t = (targetX - a.x) / dx;
+    if (t >= 0 && t <= 1) {
+      const y = a.y + t * (b.y - a.y);
+      if (y > minY && y < maxY) return { x: targetX, y };
+    }
+  }
+  return null;
+}
+
 export function drawCoordinateGrid(ctx, width, height, map, options = {}, scale = 1) {
   const bounds = map.getBounds();
   const colorCfg = GRID_COLORS[options.colorId] || GRID_COLORS['survey-blue'];
@@ -166,6 +196,18 @@ export function drawCoordinateGrid(ctx, width, height, map, options = {}, scale 
   const south = Math.floor(bounds.getSouth() / step) * step;
   const north = Math.ceil(bounds.getNorth() / step) * step;
 
+  const minLng = west - step;
+  const maxLng = east + step;
+  const minLat = south - step;
+  const maxLat = north + step;
+  const samples = 16;
+  const showEdgeLabels = Boolean(options.showLabels) && Math.abs(map.getPitch()) <= 10;
+  const cornerMargin = 24 * scale;
+  const formatDeg = (val, suffix) => {
+    const str = val.toFixed(step < 1 ? 2 : 0).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+    return `${str}°${suffix}`;
+  };
+
   ctx.save();
   ctx.strokeStyle = colorCfg.stroke;
   ctx.lineWidth = Math.max(0.75, 0.85 * scale);
@@ -174,45 +216,57 @@ export function drawCoordinateGrid(ctx, width, height, map, options = {}, scale 
   ctx.font = `500 ${labelFontSize}px "IBM Plex Sans", sans-serif`;
   ctx.fillStyle = colorCfg.text;
 
-  // Vertical meridian lines (longitude)
-  for (let lng = west; lng <= east + step * 0.01; lng += step) {
+  // Meridian polylines (longitude)
+  for (let lng = minLng; lng <= maxLng + step * 0.01; lng += step) {
     const cleanLng = Math.round(lng * 100) / 100;
-    const pTop = map.project([cleanLng, bounds.getNorth()]);
-    const pBot = map.project([cleanLng, bounds.getSouth()]);
-    const x1 = pTop.x * scale;
-    const x2 = pBot.x * scale;
+    const points = [];
 
     ctx.beginPath();
-    ctx.moveTo(x1, 0);
-    ctx.lineTo(x2, height);
+    for (let i = 0; i <= samples; i++) {
+      const sampleLat = minLat + ((maxLat - minLat) * i) / samples;
+      const pt = map.project([cleanLng, sampleLat]);
+      const px = pt.x * scale;
+      const py = pt.y * scale;
+      points.push({ x: px, y: py });
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
     ctx.stroke();
 
-    if (options.showLabels && x1 > 24 * scale && x1 < width - 24 * scale) {
-      const txt = `${cleanLng.toFixed(step < 1 ? 2 : 0).replace(/\.00$/, '').replace(/0$/, '')}°E`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillText(txt, x1, 14 * scale);
+    if (showEdgeLabels) {
+      const hit = findEdgeIntersectionY(points, 14 * scale, cornerMargin, width - cornerMargin);
+      if (hit) {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(formatDeg(cleanLng, 'E'), hit.x, hit.y);
+      }
     }
   }
 
-  // Horizontal parallel lines (latitude)
-  for (let lat = south; lat <= north + step * 0.01; lat += step) {
+  // Parallel polylines (latitude)
+  for (let lat = minLat; lat <= maxLat + step * 0.01; lat += step) {
     const cleanLat = Math.round(lat * 100) / 100;
-    const pLeft = map.project([bounds.getWest(), cleanLat]);
-    const pRight = map.project([bounds.getEast(), cleanLat]);
-    const y1 = pLeft.y * scale;
-    const y2 = pRight.y * scale;
+    const points = [];
 
     ctx.beginPath();
-    ctx.moveTo(0, y1);
-    ctx.lineTo(width, y2);
+    for (let i = 0; i <= samples; i++) {
+      const sampleLng = minLng + ((maxLng - minLng) * i) / samples;
+      const pt = map.project([sampleLng, cleanLat]);
+      const px = pt.x * scale;
+      const py = pt.y * scale;
+      points.push({ x: px, y: py });
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
     ctx.stroke();
 
-    if (options.showLabels && y1 > 24 * scale && y1 < height - 24 * scale) {
-      const txt = `${cleanLat.toFixed(step < 1 ? 2 : 0).replace(/\.00$/, '').replace(/0$/, '')}°N`;
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(txt, width - 14 * scale, y1 - 2 * scale);
+    if (showEdgeLabels) {
+      const hit = findEdgeIntersectionX(points, width - 14 * scale, cornerMargin, height - cornerMargin);
+      if (hit) {
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(formatDeg(cleanLat, 'N'), hit.x, hit.y - 2 * scale);
+      }
     }
   }
 
