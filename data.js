@@ -89,11 +89,11 @@ export const REGION_PRESETS = [
 ];
 
 export const MAP_FONTS = [
-  { id: 'Readex Pro', label: 'Readex Pro Regular', weight: 400 },
-  { id: 'Majalla', label: 'Sakkal Majalla (Local)', weight: 400 },
-  { id: 'Amiri', label: 'Amiri (Editorial Serif)', weight: 700 },
-  { id: 'Noto Naskh Arabic', label: 'Noto Naskh Arabic (Think-Tank)', weight: 700 },
-  { id: 'Cairo', label: 'Cairo (Modern Sans)', weight: 600 }
+  { id: 'Readex Pro', label: 'Readex Pro Regular', weight: 400, weights: [400, 500, 600, 700] },
+  { id: 'Majalla', label: 'Sakkal Majalla (Local)', weight: 400, weights: [400] },
+  { id: 'Amiri', label: 'Amiri (Editorial Serif)', weight: 700, weights: [400, 700] },
+  { id: 'Noto Naskh Arabic', label: 'Noto Naskh Arabic (Think-Tank)', weight: 700, weights: [400, 500, 600, 700] },
+  { id: 'Cairo', label: 'Cairo (Modern Sans)', weight: 600, weights: [400, 500, 600, 700, 800] }
 ];
 
 export const LABEL_WEIGHT_OPTIONS = [

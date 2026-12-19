@@ -375,6 +375,14 @@ function getEffectiveTypographyColors() {
   return colors;
 }
 
+function getAvailableWeightOptions(fontFamily) {
+  const fontMeta = MAP_FONTS.find((f) => f.id === fontFamily);
+  const allowed = Array.isArray(fontMeta?.weights) && fontMeta.weights.length > 0
+    ? new Set(fontMeta.weights.map(String))
+    : null;
+  return LABEL_WEIGHT_OPTIONS.filter((w) => w.value === 'default' || !allowed || allowed.has(w.value));
+}
+
 function syncTypographyControls() {
   const scaleEl = el('label-global-scale');
   const scaleValEl = el('label-global-scale-val');
@@ -399,6 +407,10 @@ function syncTypographyControls() {
     el('label-halo-strength-field').hidden = !state.labelHaloEnabled;
   }
 
+  const weightOptions = getAvailableWeightOptions(state.fontFamily);
+  const allowedWeights = new Set(weightOptions.map((w) => w.value));
+  const weightSig = weightOptions.map((w) => w.value).join(',');
+
   for (const cat of LABEL_CATEGORIES) {
     const st = state.labelStyles[cat.id] || DEFAULT_LABEL_STYLES[cat.id];
     const visCb = el(`typo-cat-show-${cat.id}`);
@@ -411,7 +423,16 @@ function syncTypographyControls() {
     if (ctrl) ctrl.setHex(colors[cat.id]);
 
     const weightSel = el(`typo-cat-weight-${cat.id}`);
-    if (weightSel) weightSel.value = st.weight || 'default';
+    if (weightSel) {
+      if (weightSel.dataset.weightSig !== weightSig) {
+        weightSel.innerHTML = weightOptions
+          .map((w) => `<option value="${w.value}">${w.label}</option>`)
+          .join('');
+        weightSel.dataset.weightSig = weightSig;
+      }
+      const savedWeight = st.weight || 'default';
+      weightSel.value = allowedWeights.has(savedWeight) ? savedWeight : 'default';
+    }
 
     const catScaleEl = el(`typo-cat-scale-${cat.id}`);
     const catScaleValEl = el(`typo-cat-scale-val-${cat.id}`);
@@ -546,6 +567,11 @@ function initTypographyControls() {
   });
 
   const initialColors = getEffectiveTypographyColors();
+  const initialWeightOptions = getAvailableWeightOptions(state.fontFamily);
+  const initialWeightSig = initialWeightOptions.map((w) => w.value).join(',');
+  const weightOptionsHtml = initialWeightOptions
+    .map((w) => `<option value="${w.value}">${w.label}</option>`)
+    .join('');
 
   LABEL_CATEGORIES.forEach((cat) => {
     const st = state.labelStyles[cat.id] || { ...DEFAULT_LABEL_STYLES[cat.id] };
@@ -553,10 +579,6 @@ function initTypographyControls() {
 
     const block = document.createElement('div');
     block.className = 'typo-cat-block';
-
-    const weightOptionsHtml = LABEL_WEIGHT_OPTIONS
-      .map((w) => `<option value="${w.value}">${w.label}</option>`)
-      .join('');
 
     block.innerHTML = `
       <div class="typo-cat-header">
@@ -583,7 +605,7 @@ function initTypographyControls() {
         <div class="row-2">
           <div class="field">
             <label class="field-label" for="typo-cat-weight-${cat.id}">Weight</label>
-            <select id="typo-cat-weight-${cat.id}" class="select">${weightOptionsHtml}</select>
+            <select id="typo-cat-weight-${cat.id}" class="select" data-weight-sig="${initialWeightSig}">${weightOptionsHtml}</select>
           </div>
           <div class="field">
             <label class="field-label" for="typo-cat-scale-${cat.id}">
@@ -1305,6 +1327,7 @@ function initControls() {
   fontSel.value = state.fontFamily;
   fontSel.addEventListener('change', () => {
     state.fontFamily = fontSel.value;
+    syncTypographyControls();
     renderLabels();
     renderInset();
     saveSettings();

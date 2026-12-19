@@ -15,9 +15,26 @@ export function resolveLabelStyle(label, state, palette, fontMeta = null) {
     : (resolvedFontMeta?.weight || ((fontFamily === 'Readex Pro' || fontFamily === 'Majalla') ? 400 : 700));
   const parsedWeight = (catStyle.weight && catStyle.weight !== 'default') ? Number(catStyle.weight) : NaN;
   const globalBold = Boolean(state?.labelGlobalBold);
-  const fontWeight = Number.isFinite(parsedWeight) && parsedWeight >= 100 && parsedWeight <= 900
+  const availableWeights = Array.isArray(resolvedFontMeta?.weights) && resolvedFontMeta.weights.length > 0
+    ? resolvedFontMeta.weights
+    : null;
+  const resolveAvailableWeight = (desired) => {
+    if (!availableWeights || availableWeights.includes(desired)) return desired;
+    let best = availableWeights[0];
+    let bestDist = Math.abs(best - desired);
+    for (let i = 1; i < availableWeights.length; i++) {
+      const w = availableWeights[i];
+      const dist = Math.abs(w - desired);
+      if (dist < bestDist || (dist === bestDist && w < best)) {
+        best = w;
+        bestDist = dist;
+      }
+    }
+    return best;
+  };
+  const fontWeight = (Number.isFinite(parsedWeight) && (!availableWeights || availableWeights.includes(parsedWeight)))
     ? parsedWeight
-    : (globalBold ? 700 : defaultWeight);
+    : (globalBold ? resolveAvailableWeight(700) : resolveAvailableWeight(defaultWeight));
 
   const globalItalic = Boolean(state?.labelGlobalItalic);
   const catItalic = typeof catStyle.italic === 'boolean'
