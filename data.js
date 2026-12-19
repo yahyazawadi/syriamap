@@ -114,11 +114,11 @@ export const LABEL_CATEGORIES = [
 ];
 
 export const DEFAULT_LABEL_STYLES = {
-  country: { visible: true, color: null, weight: 'default', scale: 1.0, italic: false, draggable: true },
-  city: { visible: true, color: null, weight: 'default', scale: 1.0, italic: false, draggable: false },
-  region: { visible: true, color: null, weight: 'default', scale: 1.0, italic: false, draggable: false },
-  water: { visible: true, color: null, weight: 'default', scale: 1.0, italic: true, draggable: false },
-  custom: { visible: true, color: null, weight: 'default', scale: 1.0, italic: false, draggable: false }
+  country: { visible: true, color: null, weight: 'default', scale: 1.0, italic: false, draggable: true, showDot: false },
+  city: { visible: true, color: null, weight: 'default', scale: 1.0, italic: false, draggable: false, showDot: true },
+  region: { visible: true, color: null, weight: 'default', scale: 1.0, italic: false, draggable: false, showDot: false },
+  water: { visible: true, color: null, weight: 'default', scale: 1.0, italic: true, draggable: false, showDot: false },
+  custom: { visible: true, color: null, weight: 'default', scale: 1.0, italic: false, draggable: false, showDot: false }
 };
 
 export function getLabelCategory(type) {

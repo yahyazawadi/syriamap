@@ -1426,28 +1426,24 @@ select:disabled {
 }
 
 .map-label-node[data-type="city"] {
+  font-weight: 700;
+}
+
+.map-label-node.has-dot,
+.map-label-node .label-text-row {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-weight: 700;
   white-space: nowrap;
 }
 
-.map-label-node[data-type="city"] .city-dot {
+.map-label-node .city-dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: currentColor;
   flex-shrink: 0;
   box-shadow: 0 0 0 1px rgba(244, 236, 218, 0.9);
-}
-
-.label-layer.hide-city-dots .city-dot {
-  display: none;
-}
-
-.label-layer.hide-city-dots .map-label-node[data-type="city"] {
-  gap: 0;
 }
 
 .map-label-node[data-type="peak"] {

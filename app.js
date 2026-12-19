@@ -423,10 +423,10 @@ function syncTypographyControls() {
 
     const dragCb = el(`typo-cat-drag-${cat.id}`);
     if (dragCb) dragCb.checked = Boolean(st.draggable);
-  }
 
-  const cityDotsMirror = el('typo-toggle-city-dots');
-  if (cityDotsMirror) cityDotsMirror.checked = state.showCityDots;
+    const dotCb = el(`typo-cat-dot-${cat.id}`);
+    if (dotCb) dotCb.checked = Boolean(st.showDot);
+  }
 }
 
 function initTypographyControls() {
@@ -558,13 +558,6 @@ function initTypographyControls() {
       .map((w) => `<option value="${w.value}">${w.label}</option>`)
       .join('');
 
-    const cityDotsRowHtml = cat.id === 'city'
-      ? `<label class="toggle-row" for="typo-toggle-city-dots">
-           <span>Show city dots</span>
-           <input id="typo-toggle-city-dots" type="checkbox" ${state.showCityDots ? 'checked' : ''} />
-         </label>`
-      : '';
-
     block.innerHTML = `
       <div class="typo-cat-header">
         <label class="toggle-row" for="typo-cat-show-${cat.id}">
@@ -600,7 +593,6 @@ function initTypographyControls() {
             <input id="typo-cat-scale-${cat.id}" class="range" type="range" min="0.7" max="1.6" step="0.05" value="${st.scale}" />
           </div>
         </div>
-        ${cityDotsRowHtml}
         <div class="typo-cat-toggles">
           <label class="toggle-row" for="typo-cat-italic-${cat.id}">
             <span>Italic</span>
@@ -609,6 +601,10 @@ function initTypographyControls() {
           <label class="toggle-row" for="typo-cat-drag-${cat.id}">
             <span>Draggable</span>
             <input id="typo-cat-drag-${cat.id}" type="checkbox" ${st.draggable ? 'checked' : ''} />
+          </label>
+          <label class="toggle-row" for="typo-cat-dot-${cat.id}">
+            <span>Show dot</span>
+            <input id="typo-cat-dot-${cat.id}" type="checkbox" ${st.showDot ? 'checked' : ''} />
           </label>
         </div>
         <div class="typo-cat-footer">
@@ -686,19 +682,7 @@ function initTypographyControls() {
       saveSettings();
     });
 
-    // City dots mirror toggle (in Cities block)
-    if (cat.id === 'city') {
-      el('typo-toggle-city-dots')?.addEventListener('change', (e) => {
-        state.showCityDots = e.target.checked;
-        const mainToggle = el('toggle-city-dots');
-        if (mainToggle) mainToggle.checked = state.showCityDots;
-        el('label-layer')?.classList.toggle('hide-city-dots', !state.showCityDots);
-        renderLabels();
-        saveSettings();
-      });
-    }
-
-    // Italic & Draggable
+    // Italic, Draggable & Show dot
     el(`typo-cat-italic-${cat.id}`)?.addEventListener('change', (e) => {
       state.labelStyles[cat.id].italic = e.target.checked;
       renderLabels();
@@ -711,9 +695,17 @@ function initTypographyControls() {
       saveSettings();
     });
 
+    el(`typo-cat-dot-${cat.id}`)?.addEventListener('change', (e) => {
+      state.labelStyles[cat.id].showDot = e.target.checked;
+      if (cat.id === 'city') state.showCityDots = e.target.checked;
+      renderLabels();
+      saveSettings();
+    });
+
     // Reset category to default
     el(`typo-cat-reset-${cat.id}`)?.addEventListener('click', () => {
       state.labelStyles[cat.id] = { ...DEFAULT_LABEL_STYLES[cat.id] };
+      if (cat.id === 'city') state.showCityDots = Boolean(state.labelStyles.city.showDot);
       syncTypographyControls();
       renderLabels();
       saveSettings();
@@ -918,6 +910,7 @@ function loadSettings() {
       }
       if (typeof saved.italic === 'boolean') target.italic = saved.italic;
       if (typeof saved.draggable === 'boolean') target.draggable = saved.draggable;
+      if (typeof saved.showDot === 'boolean') target.showDot = saved.showDot;
     }
   }
   if (typeof data.paperOpacity === 'number' && Number.isFinite(data.paperOpacity)) {
@@ -1000,7 +993,15 @@ function loadSettings() {
   if (Array.isArray(data.labels)) {
     state.labels = mergeLabels(data.labels);
   }
-  state.showCityDots = typeof data.showCityDots === 'boolean' ? data.showCityDots : true;
+  const hasSavedCityShowDot = typeof data.labelStyles?.city?.showDot === 'boolean';
+  if (typeof data.showCityDots === 'boolean') {
+    state.showCityDots = data.showCityDots;
+    if (!hasSavedCityShowDot) {
+      state.labelStyles.city.showDot = data.showCityDots;
+    }
+  } else {
+    state.showCityDots = Boolean(state.labelStyles.city.showDot);
+  }
 
   // Export modal
   if (data.exportScale === 1 || data.exportScale === 2 || data.exportScale === 3) {
@@ -1132,11 +1133,6 @@ function applySettingsToUI() {
   const zonePct = Math.round(state.zoneOpacity * 100);
   if (el('draw-zone-opacity')) el('draw-zone-opacity').value = String(zonePct);
   if (el('draw-zone-opacity-val')) el('draw-zone-opacity-val').textContent = `${zonePct}%`;
-
-  // Labels
-  if (el('toggle-city-dots')) el('toggle-city-dots').checked = state.showCityDots;
-  if (el('typo-toggle-city-dots')) el('typo-toggle-city-dots').checked = state.showCityDots;
-  el('label-layer')?.classList.toggle('hide-city-dots', !state.showCityDots);
 
   // Export modal
   el('scale-options')?.querySelectorAll('button').forEach((btn) => {
@@ -1886,15 +1882,6 @@ function initControls() {
     showToast('Showing country names only.');
   });
 
-  el('toggle-city-dots').addEventListener('change', (e) => {
-    state.showCityDots = e.target.checked;
-    const mirror = el('typo-toggle-city-dots');
-    if (mirror) mirror.checked = state.showCityDots;
-    el('label-layer').classList.toggle('hide-city-dots', !state.showCityDots);
-    renderLabels();
-    saveSettings();
-  });
-
   el('edit-label-text').addEventListener('input', (e) => {
     const lbl = getSelectedLabel();
     if (!lbl) return;
@@ -2407,12 +2394,24 @@ function rebuildLabelNodes() {
       ? 'Drag to move | Left-click to hide | Right-click to edit'
       : 'Left-click to hide | Right-click to edit';
 
-    if (lbl.type === 'city') {
-      node.innerHTML = `<span></span><span class="city-dot" aria-hidden="true"></span>`;
-      node.firstChild.textContent = lbl.text;
-    } else if (lbl.type === 'peak' && lbl.id !== 'r-hermon') {
+    const isPeakTri = lbl.type === 'peak' && lbl.id !== 'r-hermon';
+    const dotHaloShadow = resolved.haloEnabled
+      ? `0 0 0 ${(1 * resolved.haloStrength).toFixed(1)}px ${resolved.haloColor}`
+      : 'none';
+
+    if (isPeakTri && resolved.showDot) {
+      node.innerHTML = `<span class="peak-tri" aria-hidden="true"></span><span class="label-text-row"><span></span><span class="city-dot" aria-hidden="true"></span></span>`;
+      const row = node.lastChild;
+      row.firstChild.textContent = lbl.text;
+      row.lastChild.style.boxShadow = dotHaloShadow;
+    } else if (isPeakTri) {
       node.innerHTML = `<span class="peak-tri" aria-hidden="true"></span><span></span>`;
       node.lastChild.textContent = lbl.text;
+    } else if (resolved.showDot) {
+      node.classList.add('has-dot');
+      node.innerHTML = `<span></span><span class="city-dot" aria-hidden="true"></span>`;
+      node.firstChild.textContent = lbl.text;
+      node.lastChild.style.boxShadow = dotHaloShadow;
     } else {
       node.textContent = lbl.text;
     }

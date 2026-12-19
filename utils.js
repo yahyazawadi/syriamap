@@ -52,6 +52,10 @@ export function resolveLabelStyle(label, state, palette, fontMeta = null) {
     ? catStyle.draggable
     : (category === 'country');
 
+  const showDot = typeof catStyle.showDot === 'boolean'
+    ? catStyle.showDot
+    : (category === 'city' ? (state?.showCityDots !== false) : false);
+
   return {
     category,
     visible,
@@ -63,7 +67,8 @@ export function resolveLabelStyle(label, state, palette, fontMeta = null) {
     haloEnabled,
     haloColor,
     haloStrength,
-    draggable
+    draggable,
+    showDot
   };
 }
 
@@ -677,52 +682,24 @@ export async function exportMapToPNG({
     ctx.miterLimit = 2;
 
     const totalH = lines.length * lineHeight;
-    let box;
-    let dotR = 0;
-    let gap = 0;
-    let maxLineW = 0;
-    let triSize = 0;
-
-    if (label.type === 'city' && state.showCityDots !== false) {
-      dotR = 2.6 * scale;
-      gap = 4 * scale;
-      maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
-      const totalW = maxLineW + dotR * 2 + gap;
-      const boxH = Math.max(totalH, dotR * 2);
-      box = {
-        left: px - totalW / 2,
-        right: px + totalW / 2,
-        top: py - boxH / 2,
-        bottom: py + boxH / 2
-      };
-    } else if (label.type === 'city') {
-      maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
-      box = {
-        left: px - maxLineW / 2,
-        right: px + maxLineW / 2,
-        top: py - totalH / 2,
-        bottom: py + totalH / 2
-      };
-    } else if (label.type === 'peak' && label.id !== 'r-hermon') {
-      triSize = 4 * scale;
-      maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
-      const startY = py - totalH / 2 + lineHeight / 2;
-      const ty = startY - lineHeight * 0.65;
-      box = {
-        left: px - Math.max(maxLineW / 2, triSize),
-        right: px + Math.max(maxLineW / 2, triSize),
-        top: Math.min(py - totalH / 2, ty - triSize * 1.4),
-        bottom: py + totalH / 2
-      };
-    } else {
-      maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
-      box = {
-        left: px - maxLineW / 2,
-        right: px + maxLineW / 2,
-        top: py - totalH / 2,
-        bottom: py + totalH / 2
-      };
-    }
+    const isPeakTri = label.type === 'peak' && label.id !== 'r-hermon';
+    const hasDot = Boolean(style.showDot);
+    const dotR = hasDot ? 2.6 * scale : 0;
+    const gap = hasDot ? 4 * scale : 0;
+    const triSize = isPeakTri ? 4 * scale : 0;
+    const maxLineW = lines.reduce((m, line) => Math.max(m, ctx.measureText(line).width), 0);
+    const textRowW = hasDot ? maxLineW + dotR * 2 + gap : maxLineW;
+    const rowH = Math.max(totalH, dotR * 2);
+    const startY = py - totalH / 2 + lineHeight / 2;
+    const ty = isPeakTri ? startY - lineHeight * 0.65 : 0;
+    const box = {
+      left: px - Math.max(textRowW / 2, triSize),
+      right: px + Math.max(textRowW / 2, triSize),
+      top: isPeakTri
+        ? Math.min(py - rowH / 2, ty - triSize * 1.4)
+        : py - rowH / 2,
+      bottom: py + rowH / 2
+    };
 
     if (acceptedBoxes.some((accepted) => boxesOverlap(box, accepted, collisionPad))) {
       ctx.restore();
@@ -740,40 +717,33 @@ export async function exportMapToPNG({
       ctx.fillText(line, x, y);
     };
 
-    if (label.type === 'city') {
-      const startY = py - totalH / 2 + lineHeight / 2;
-      if (state.showCityDots !== false) {
-        const totalW = maxLineW + dotR * 2 + gap;
-        const textX = px - (dotR + gap / 2);
-        const dotX = px + totalW / 2 - dotR;
+    const baseStrokeW = (label.type === 'city' || isPeakTri) ? 3.2 : 3.6;
 
-        lines.forEach((line, idx) => {
-          drawTextLine(line, textX, startY + idx * lineHeight, 3.2);
-        });
-
-        if (style.haloEnabled) {
-          ctx.beginPath();
-          ctx.arc(dotX, py, dotR + 0.8 * style.haloStrength * scale, 0, Math.PI * 2);
-          ctx.fillStyle = style.haloColor;
-          ctx.fill();
-        }
-        ctx.beginPath();
-        ctx.arc(dotX, py, dotR, 0, Math.PI * 2);
-        ctx.fillStyle = color;
-        ctx.fill();
-      } else {
-        lines.forEach((line, idx) => {
-          drawTextLine(line, px, startY + idx * lineHeight, 3.2);
-        });
-      }
-    } else if (label.type === 'peak' && label.id !== 'r-hermon') {
-      const startY = py - totalH / 2 + lineHeight / 2;
+    if (hasDot) {
+      const textX = px - (dotR + gap / 2);
+      const dotX = px + textRowW / 2 - dotR;
 
       lines.forEach((line, idx) => {
-        drawTextLine(line, px, startY + idx * lineHeight, 3.2);
+        drawTextLine(line, textX, startY + idx * lineHeight, baseStrokeW);
       });
 
-      const ty = startY - lineHeight * 0.65;
+      if (style.haloEnabled) {
+        ctx.beginPath();
+        ctx.arc(dotX, py, dotR + 0.8 * style.haloStrength * scale, 0, Math.PI * 2);
+        ctx.fillStyle = style.haloColor;
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(dotX, py, dotR, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    } else {
+      lines.forEach((line, idx) => {
+        drawTextLine(line, px, startY + idx * lineHeight, baseStrokeW);
+      });
+    }
+
+    if (isPeakTri) {
       ctx.beginPath();
       ctx.moveTo(px, ty - triSize * 1.4);
       ctx.lineTo(px + triSize, ty);
@@ -781,11 +751,6 @@ export async function exportMapToPNG({
       ctx.closePath();
       ctx.fillStyle = color;
       ctx.fill();
-    } else {
-      const startY = py - totalH / 2 + lineHeight / 2;
-      lines.forEach((line, idx) => {
-        drawTextLine(line, px, startY + idx * lineHeight, 3.6);
-      });
     }
 
     ctx.restore();
