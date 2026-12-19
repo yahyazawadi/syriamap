@@ -110,6 +110,7 @@ const PERSISTED_KEYS = [
   'showCityDots',
   'villageSplitMigrated',
   'labelHierarchyMigrated',
+  'labelHierarchyVersion',
 
   // Export modal
   'exportScale',
@@ -188,6 +189,7 @@ const state = {
   showCityDots: true,
   villageSplitMigrated: true,
   labelHierarchyMigrated: true,
+  labelHierarchyVersion: 2,
   selectedLabelId: null,
   interactionMode: null, // null | 'add-label' | 'draw-line' | 'draw-zone'
   draftCoords: [],
@@ -906,7 +908,7 @@ function mergeLabels(savedLabels, { migrateVillageSplit = false, migrateHierarch
     }
     if (typeof saved.size === 'number' && Number.isFinite(saved.size)) {
       const isLegacyVillageSize = migrateHierarchy && lbl.type === 'village' && saved.size === 10;
-      const isLegacyCitySize = migrateHierarchy && lbl.type === 'city' && (saved.size === 10 || saved.size === 11);
+      const isLegacyCitySize = migrateHierarchy && lbl.type === 'city' && saved.size >= 10 && saved.size <= 14;
       if (!isLegacyVillageSize && !isLegacyCitySize) {
         lbl.size = Math.max(9, Math.min(38, saved.size));
       }
@@ -1097,7 +1099,7 @@ function loadSettings() {
 
   // Labels
   const needsVillageMigration = data.villageSplitMigrated !== true;
-  const needsHierarchyMigration = data.labelHierarchyMigrated !== true;
+  const needsHierarchyMigration = data.labelHierarchyVersion !== 2;
   if (Array.isArray(data.labels)) {
     state.labels = mergeLabels(data.labels, {
       migrateVillageSplit: needsVillageMigration,
@@ -1106,6 +1108,7 @@ function loadSettings() {
   }
   state.villageSplitMigrated = true;
   state.labelHierarchyMigrated = true;
+  state.labelHierarchyVersion = 2;
   if (needsVillageMigration || needsHierarchyMigration) {
     saveSettings();
   }
