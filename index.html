@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Levant Map Studio | Vintage Relief Cartography</title>
+  <meta name="description"
+    content="Create editorial vintage-atlas relief maps of Syria and the Levant with real terrain, real vector borders, crisp Arabic typography, and high-res PNG export." />
+
+  <!-- Editorial & Cartographic Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;600;700&family=Readex+Pro:wght@400;500;600&display=swap"
+    rel="stylesheet" />
+
+  <!-- MapLibre GL JS -->
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body>
+  <div class="studio-app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="mobile-menu-btn" class="btn btn-icon mobile-menu-btn" type="button"
+          aria-label="Toggle studio controls" aria-expanded="false" aria-controls="sidebar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+
+        <div class="brand">
+          <h1 class="brand-title">Levant Map Studio</h1>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="top-select-wrap">
+          <label class="top-select-label" for="region-select">Region</label>
+          <select id="region-select" class="top-select" aria-label="Select region preset"></select>
+        </div>
+
+        <div class="top-select-wrap top-aspect-wrap">
+          <span class="top-select-label">Frame</span>
+          <div id="aspect-buttons" class="segmented" role="group" aria-label="Export aspect ratio frame"></div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="open-export-btn" class="btn btn-primary" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Export PNG</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside id="sidebar" class="sidebar" aria-label="Map studio controls">
+        <div class="tab-bar" role="tablist" aria-label="Inspector sections">
+          <button class="tab-btn" type="button" role="tab" data-tab="style" aria-selected="true"
+            aria-controls="panel-style">Style</button>
+          <button class="tab-btn" type="button" role="tab" data-tab="layers" aria-selected="false"
+            aria-controls="panel-layers">Lines</button>
+          <button class="tab-btn" type="button" role="tab" data-tab="labels" aria-selected="false"
+            aria-controls="panel-labels">Labels</button>
+          <button class="tab-btn" type="button" role="tab" data-tab="draw" aria-selected="false"
+            aria-controls="panel-draw">Draw</button>
+        </div>
+
+        <div class="sidebar-body">
+          <!-- STYLE PANEL -->
+          <section id="panel-style" role="tabpanel">
+            <div class="panel-section">
+              <h2 class="section-heading">Map Aesthetic</h2>
+              <div id="style-cards" class="style-cards"></div>
+            </div>
+
+            <div class="panel-section">
+              <h2 class="section-heading">Arabic Typeface</h2>
+              <div class="field">
+                <label class="field-label" for="font-select">Label font family</label>
+                <select id="font-select" class="select"></select>
+              </div>
+            </div>
+
+            <div class="panel-section">
+              <h2 class="section-heading">Paper & Terrain Finish</h2>
+              <div class="field">
+                <label class="field-label" for="paper-opacity">
+                  <span>Paper grain opacity</span>
+                  <span id="paper-opacity-val" class="field-value">20%</span>
+                </label>
+                <input id="paper-opacity" class="range" type="range" min="0" max="55" value="20" />
+              </div>
+
+              <div id="terrain-controls" hidden>
+                <label class="toggle-row" for="toggle-terrain">
+                  <span>Subtle terrain shading (DEM)</span>
+                  <input id="toggle-terrain" type="checkbox" />
+                </label>
+
+                <div id="terrain-depth-field" class="field" style="margin-top: 6px;">
+                  <label class="field-label" for="terrain-strength">
+                    <span>Terrain relief depth</span>
+                    <span id="terrain-strength-val" class="field-value">100%</span>
+                  </label>
+                  <input id="terrain-strength" class="range" type="range" min="20" max="160" value="100" />
+                </div>
+              </div>
+
+              <label class="toggle-row" for="toggle-folds">
+                <span>Subtle atlas fold creases</span>
+                <input id="toggle-folds" type="checkbox" />
+              </label>
+            </div>
+          </section>
+
+          <!-- LINES PANEL (All borders, grid, water, roads, atlas frame & ornaments) -->
+          <section id="panel-layers" role="tabpanel" hidden>
+            <div class="panel-section">
+              <h2 class="section-heading">Borders & Disputed Lines</h2>
+              <label class="toggle-row" for="toggle-golan-disputed">
+                <span>Show Golan / disputed border</span>
+                <input id="toggle-golan-disputed" type="checkbox" checked />
+              </label>
+              <div id="disputed-style-field" class="field" style="margin-top: 2px; margin-bottom: 10px;">
+                <label class="field-label" for="disputed-border-select">Golan border line style</label>
+                <select id="disputed-border-select" class="select"></select>
+              </div>
+              <label class="toggle-row" for="toggle-golan-1923">
+                <span>1923 line (east shore of Tiberias)</span>
+                <input id="toggle-golan-1923" type="checkbox" checked />
+              </label>
+              <label class="toggle-row" for="toggle-undof-zone">
+                <span>1974 UNDOF buffer zone</span>
+                <input id="toggle-undof-zone" type="checkbox" />
+              </label>
+              <label class="toggle-row" for="toggle-admin4">
+                <span>Governorate / region lines</span>
+                <input id="toggle-admin4" type="checkbox" checked />
+              </label>
+            </div>
+
+            <div class="panel-section">
+              <h2 class="section-heading">Reference Grid Squares</h2>
+              <label class="toggle-row" for="toggle-grid">
+                <span>Show coordinate grid</span>
+                <input id="toggle-grid" type="checkbox" checked />
+              </label>
+              <div id="grid-options-group">
+                <div class="row-2" style="margin-top: 6px;">
+                  <div class="field">
+                    <label class="field-label" for="grid-color-select">Grid color</label>
+                    <select id="grid-color-select" class="select"></select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="grid-step-select">Spacing</label>
+                    <select id="grid-step-select" class="select">
+                      <option value="auto">Auto</option>
+                      <option value="0.25">0.25 deg</option>
+                      <option value="0.5">0.5 deg</option>
+                      <option value="1">1 deg</option>
+                      <option value="2">2 deg</option>
+                    </select>
+                  </div>
+                </div>
+                <label class="toggle-row" for="toggle-grid-labels">
+                  <span>Show degree edge numbers</span>
+                  <input id="toggle-grid-labels" type="checkbox" checked />
+                </label>
+              </div>
+            </div>
+
+            <div class="panel-section">
+              <h2 class="section-heading">Water, Roads & Urban</h2>
+              <label class="toggle-row" for="toggle-rivers">
+                <span>Rivers & waterways</span>
+                <input id="toggle-rivers" type="checkbox" checked />
+              </label>
+              <label class="toggle-row" for="toggle-roads">
+                <span>Major roads</span>
+                <input id="toggle-roads" type="checkbox" checked />
+              </label>
+              <label class="toggle-row" for="toggle-urban">
+                <span>Urban footprints</span>
+                <input id="toggle-urban" type="checkbox" checked />
+              </label>
+            </div>
+
+            <div class="panel-section">
+              <h2 class="section-heading">Atlas Frame & Ornaments</h2>
+              <label class="toggle-row" for="toggle-frame">
+                <span>Double border atlas frame</span>
+                <input id="toggle-frame" type="checkbox" checked />
+              </label>
+              <label class="toggle-row" for="toggle-inset">
+                <span>Inset locator map</span>
+                <input id="toggle-inset" type="checkbox" checked />
+              </label>
+              <div id="inset-pos-field" class="field">
+                <label class="field-label" for="inset-pos">Inset corner</label>
+                <select id="inset-pos" class="select">
+                  <option value="right">Bottom right</option>
+                  <option value="left">Bottom left</option>
+                </select>
+              </div>
+              <label class="toggle-row" for="toggle-compass">
+                <span>Compass rose</span>
+                <input id="toggle-compass" type="checkbox" checked />
+              </label>
+              <label class="toggle-row" for="toggle-scale">
+                <span>Metric scale bar</span>
+                <input id="toggle-scale" type="checkbox" checked />
+              </label>
+            </div>
+          </section>
+
+          <!-- LABELS PANEL -->
+          <section id="panel-labels" role="tabpanel" hidden>
+            <div class="panel-section">
+              <h2 class="section-heading">Place & Edit Arabic Labels</h2>
+              <div class="row-2" style="margin-bottom: 10px;">
+                <button id="add-label-mode-btn" class="btn btn-sm" type="button">+ Click map to place</button>
+                <button id="apply-region-labels-btn" class="btn btn-sm" type="button">Match region set</button>
+              </div>
+
+              <div id="label-editor" class="label-editor-card" hidden>
+                <div class="field">
+                  <label class="field-label" for="edit-label-text">Arabic / text label (Enter for new line)</label>
+                  <textarea id="edit-label-text" class="textarea" dir="rtl" rows="2"
+                    style="min-height: 52px; font-family: 'Amiri', 'Noto Naskh Arabic', sans-serif; font-size: 15px;"></textarea>
+                </div>
+                <div class="row-2">
+                  <div class="field">
+                    <label class="field-label" for="edit-label-type">Style</label>
+                    <select id="edit-label-type" class="select">
+                      <option value="country">Country</option>
+                      <option value="region">Region</option>
+                      <option value="water">Water (italic)</option>
+                      <option value="city">City (dot)</option>
+                      <option value="peak">Peak (triangle)</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="edit-label-size">
+                      <span>Size</span>
+                      <span id="edit-label-size-val" class="field-value">14px</span>
+                    </label>
+                    <input id="edit-label-size" class="range" type="range" min="9" max="38" value="14" />
+                  </div>
+                </div>
+                <div class="row-2" style="margin-top: 8px;">
+                  <button id="delete-label-btn" class="btn btn-sm btn-danger" type="button">Delete label</button>
+                  <button id="close-label-editor-btn" class="btn btn-sm" type="button">Done</button>
+                </div>
+              </div>
+
+              <div id="label-list" class="label-list" aria-label="Map labels list"></div>
+            </div>
+
+            <div class="helper-note">
+              Drag any label directly on the map to adjust spacing. Click a label on the map or list to edit its
+              wording, type, or size.
+            </div>
+          </section>
+
+          <!-- DRAW & DATA PANEL -->
+          <section id="panel-draw" role="tabpanel" hidden>
+            <div class="panel-section">
+              <h2 class="section-heading">Draw Lines & Buffer Zones</h2>
+              <div class="row-2">
+                <div class="field">
+                  <label class="field-label" for="draw-line-pattern">Line pattern</label>
+                  <select id="draw-line-pattern" class="select"></select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="draw-line-color">Line color</label>
+                  <select id="draw-line-color" class="select"></select>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="draw-zone-style">Zone fill style</label>
+                <select id="draw-zone-style" class="select"></select>
+              </div>
+              <div class="row-2" style="margin-top: 10px;">
+                <button id="start-draw-line-btn" class="btn btn-sm" type="button">Draw Line</button>
+                <button id="start-draw-zone-btn" class="btn btn-sm" type="button">Draw Zone</button>
+              </div>
+              <div style="margin-top: 8px;">
+                <button id="finish-draw-btn" class="btn btn-sm btn-primary btn-block" type="button" hidden>Finish
+                  shape</button>
+              </div>
+            </div>
+
+            <div class="panel-section">
+              <h2 class="section-heading">
+                <span>Custom Overlays</span>
+                <button id="clear-overlays-btn" class="label-icon-btn" type="button">Clear all</button>
+              </h2>
+              <div id="overlay-list" class="feature-list"></div>
+            </div>
+
+            <!--
+            <div class="panel-section">
+              <h2 class="section-heading">Import GeoJSON</h2>
+              <p style="margin: 0 0 8px; font-size: 11.5px; color: var(--ink-muted);">
+                Load verified borders, 1974 disengagement lines, or buffer zones exported from QGIS, Natural Earth, or
+                ReliefWeb.
+              </p>
+              <div class="field">
+                <label class="btn btn-sm btn-block" for="geojson-file-input">Upload .geojson / .json file</label>
+                <input id="geojson-file-input" type="file" accept=".geojson,.json,application/geo+json,application/json"
+                  hidden />
+              </div>
+              <div class="field">
+                <label class="field-label" for="geojson-paste">Or paste GeoJSON</label>
+                <textarea id="geojson-paste" class="textarea"
+                  placeholder='{"type":"FeatureCollection","features":[...]}'></textarea>
+              </div>
+              <button id="geojson-import-btn" class="btn btn-sm btn-block" type="button">Add GeoJSON to map</button>
+            </div>
+
+            <div class="helper-note">
+              For sensitive diplomatic or military lines (such as the 1974 Alpha/Bravo disengagement lines), import
+              verified GeoJSON data rather than approximating freehand.
+            </div>
+            -->
+          </section>
+        </div>
+      </aside>
+
+      <main id="stage" class="stage mode-free">
+        <div id="artboard" class="artboard">
+          <div id="map" role="application" aria-label="Interactive flat paper map of Syria and the Levant"></div>
+
+          <canvas id="grid-canvas" class="grid-overlay" aria-hidden="true"></canvas>
+          <div id="paper-overlay" class="paper-overlay" aria-hidden="true"></div>
+          <div id="vignette-overlay" class="vignette-overlay" aria-hidden="true"></div>
+          <div id="fold-overlay" class="fold-overlay" aria-hidden="true"></div>
+          <div id="label-layer" class="label-layer" aria-label="Map Arabic labels"></div>
+          <div id="atlas-frame" class="atlas-frame" aria-hidden="true"></div>
+
+          <button id="compass-rose" class="compass-rose" type="button" aria-label="Reset map rotation to North" title="Click to reset North">
+            <svg viewBox="0 0 64 64" width="100%" height="100%">
+              <circle cx="32" cy="34" r="19" fill="none" stroke="#3A3025" stroke-width="1.5"></circle>
+              <text x="32" y="10" text-anchor="middle" font-size="10" font-weight="700" fill="#3A3025"
+                font-family="IBM Plex Sans, sans-serif">N</text>
+              <polygon points="32,12 36,34 32,29" fill="#3A3025"></polygon>
+              <polygon points="32,12 28,34 32,29" fill="#A95F22" stroke="#3A3025" stroke-width="0.9"></polygon>
+              <polygon points="32,56 36,34 32,39" fill="#3A3025"></polygon>
+              <polygon points="32,56 28,34 32,39" fill="#EFE4C8" stroke="#3A3025" stroke-width="0.9"></polygon>
+              <polygon points="54,34 32,30 37,34" fill="#3A3025"></polygon>
+              <polygon points="54,34 32,38 37,34" fill="#EFE4C8" stroke="#3A3025" stroke-width="0.9"></polygon>
+              <polygon points="10,34 32,30 27,34" fill="#3A3025"></polygon>
+              <polygon points="10,34 32,38 27,34" fill="#EFE4C8" stroke="#3A3025" stroke-width="0.9"></polygon>
+            </svg>
+          </button>
+
+          <div id="inset-locator" class="inset-locator" aria-hidden="true">
+            <canvas id="inset-canvas" width="316" height="244"></canvas>
+          </div>
+
+          <div id="scale-bar-widget" class="scale-bar-widget" aria-hidden="true">
+            <div id="scale-bar-text" style="display:flex; justify-content:space-between; width:100%;">
+              <span>0</span>
+              <span id="scale-km-label">25 km</span>
+            </div>
+            <div id="scale-bar-line" class="scale-bar-line" style="width:72px;"></div>
+          </div>
+
+          <div id="map-credit" class="map-credit" aria-hidden="true">
+            Data: OpenFreeMap (OSM), AWS Open Data Terrain
+          </div>
+
+          <div id="mode-banner" class="mode-banner is-hidden" role="status" aria-live="polite">
+            <span id="mode-banner-text">Click on the map to add points</span>
+            <button id="mode-cancel-btn" class="btn btn-sm" type="button">Cancel</button>
+          </div>
+
+          <div id="loading-banner" class="loading-banner">Loading real terrain & vector tiles...</div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Export PNG Modal -->
+  <div id="export-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true"
+    aria-labelledby="export-modal-title">
+    <div class="modal-card">
+      <h2 id="export-modal-title" class="modal-title">Export High-Res PNG</h2>
+      <p class="modal-desc">
+        Exports the current framed view with terrain shading, borders, paper texture, Arabic labels, inset locator,
+        compass rose, and scale bar composited into one crisp image.
+      </p>
+
+      <div class="field-label" style="margin-bottom: 6px;">Resolution multiplier</div>
+      <div id="scale-options" class="scale-grid" role="group" aria-label="Export resolution">
+        <button class="scale-option" type="button" data-scale="1" aria-pressed="false">
+          <strong>1x</strong>
+          <span>Web preview</span>
+        </button>
+        <button class="scale-option" type="button" data-scale="2" aria-pressed="true">
+          <strong>2x</strong>
+          <span>Social & slides</span>
+        </button>
+        <button class="scale-option" type="button" data-scale="3" aria-pressed="false">
+          <strong>3x</strong>
+          <span>Print / poster</span>
+        </button>
+      </div>
+
+      <label class="toggle-row" for="export-include-credit">
+        <span>Include small data attribution credit</span>
+        <input id="export-include-credit" type="checkbox" />
+      </label>
+
+      <div id="export-size-preview" style="font-size: 11.5px; color: var(--ink-muted); margin-top: 4px;"></div>
+
+      <div class="modal-actions">
+        <button id="export-cancel-btn" class="btn" type="button">Cancel</button>
+        <button id="export-confirm-btn" class="btn btn-primary" type="button">Download PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+
+</html>
