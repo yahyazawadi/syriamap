@@ -407,9 +407,12 @@ function syncTypographyControls() {
     el('label-halo-strength-field').hidden = !state.labelHaloEnabled;
   }
 
-  const weightOptions = getAvailableWeightOptions(state.fontFamily);
-  const allowedWeights = new Set(weightOptions.map((w) => w.value));
-  const weightSig = weightOptions.map((w) => w.value).join(',');
+  const hasCategoryFontOverride = LABEL_CATEGORIES.some((cat) => {
+    const st = state.labelStyles[cat.id];
+    return Boolean(st && st.fontFamily && st.fontFamily !== 'default');
+  });
+  const globalFontWrap = el('global-font-family-wrap');
+  if (globalFontWrap) globalFontWrap.hidden = hasCategoryFontOverride;
 
   for (const cat of LABEL_CATEGORIES) {
     const st = state.labelStyles[cat.id] || DEFAULT_LABEL_STYLES[cat.id];
@@ -421,6 +424,15 @@ function syncTypographyControls() {
 
     const ctrl = labelCategoryColorPickerCtrls.get(cat.id);
     if (ctrl) ctrl.setHex(colors[cat.id]);
+
+    const catFontVal = (st.fontFamily && st.fontFamily !== 'default') ? st.fontFamily : 'default';
+    const fontSel = el(`typo-cat-font-${cat.id}`);
+    if (fontSel) fontSel.value = catFontVal;
+
+    const effectiveFont = catFontVal !== 'default' ? catFontVal : state.fontFamily;
+    const weightOptions = getAvailableWeightOptions(effectiveFont);
+    const allowedWeights = new Set(weightOptions.map((w) => w.value));
+    const weightSig = weightOptions.map((w) => w.value).join(',');
 
     const weightSel = el(`typo-cat-weight-${cat.id}`);
     if (weightSel) {
@@ -567,15 +579,21 @@ function initTypographyControls() {
   });
 
   const initialColors = getEffectiveTypographyColors();
-  const initialWeightOptions = getAvailableWeightOptions(state.fontFamily);
-  const initialWeightSig = initialWeightOptions.map((w) => w.value).join(',');
-  const weightOptionsHtml = initialWeightOptions
-    .map((w) => `<option value="${w.value}">${w.label}</option>`)
-    .join('');
+  const fontOptionsHtml = [
+    '<option value="default">Global default</option>',
+    ...MAP_FONTS.map((f) => `<option value="${f.id}">${f.label}</option>`)
+  ].join('');
 
   LABEL_CATEGORIES.forEach((cat) => {
     const st = state.labelStyles[cat.id] || { ...DEFAULT_LABEL_STYLES[cat.id] };
     state.labelStyles[cat.id] = st;
+    const catFontVal = (st.fontFamily && st.fontFamily !== 'default') ? st.fontFamily : 'default';
+    const effectiveFont = catFontVal !== 'default' ? catFontVal : state.fontFamily;
+    const initialWeightOptions = getAvailableWeightOptions(effectiveFont);
+    const initialWeightSig = initialWeightOptions.map((w) => w.value).join(',');
+    const weightOptionsHtml = initialWeightOptions
+      .map((w) => `<option value="${w.value}">${w.label}</option>`)
+      .join('');
 
     const block = document.createElement('div');
     block.className = 'typo-cat-block';
@@ -602,6 +620,10 @@ function initTypographyControls() {
         <div id="typo-cat-picker-${cat.id}" class="custom-color-picker" aria-label="${cat.label} color picker"></div>
       </div>
       <div id="typo-cat-body-${cat.id}" class="typo-cat-body" hidden>
+        <div class="field">
+          <label class="field-label" for="typo-cat-font-${cat.id}">Font family</label>
+          <select id="typo-cat-font-${cat.id}" class="select">${fontOptionsHtml}</select>
+        </div>
         <div class="row-2">
           <div class="field">
             <label class="field-label" for="typo-cat-weight-${cat.id}">Weight</label>
@@ -685,6 +707,15 @@ function initTypographyControls() {
       if (bodyEl) bodyEl.hidden = !opening;
       expandBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
       updateExpandAllLabel();
+    });
+
+    // Font family
+    el(`typo-cat-font-${cat.id}`)?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      state.labelStyles[cat.id].fontFamily = val === 'default' ? null : val;
+      syncTypographyControls();
+      renderLabels();
+      saveSettings();
     });
 
     // Weight
@@ -924,6 +955,11 @@ function loadSettings() {
       const target = state.labelStyles[cat.id];
       if (typeof saved.visible === 'boolean') target.visible = saved.visible;
       target.color = normalizeHex(saved.color);
+      if (typeof saved.fontFamily === 'string' && saved.fontFamily !== 'default' && MAP_FONTS.some((f) => f.id === saved.fontFamily)) {
+        target.fontFamily = saved.fontFamily;
+      } else if (saved.fontFamily === null || saved.fontFamily === 'default') {
+        target.fontFamily = null;
+      }
       if (typeof saved.weight === 'string' && VALID_LABEL_WEIGHTS.has(saved.weight)) {
         target.weight = saved.weight;
       }

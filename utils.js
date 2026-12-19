@@ -8,8 +8,11 @@ export function resolveLabelStyle(label, state, palette, fontMeta = null) {
   const catStyle = state?.labelStyles?.[category] || {};
   const visible = Boolean(label?.visible) && catStyle.visible !== false;
 
-  const fontFamily = state?.fontFamily || palette?.defaultFont || 'Readex Pro';
-  const resolvedFontMeta = fontMeta || MAP_FONTS.find((f) => f.id === fontFamily) || null;
+  const catFont = (catStyle.fontFamily && catStyle.fontFamily !== 'default') ? catStyle.fontFamily : null;
+  const fontFamily = catFont || state?.fontFamily || palette?.defaultFont || 'Readex Pro';
+  const resolvedFontMeta = (fontMeta && fontMeta.id === fontFamily)
+    ? fontMeta
+    : (MAP_FONTS.find((f) => f.id === fontFamily) || null);
   const defaultWeight = label?.type === 'water'
     ? 400
     : (resolvedFontMeta?.weight || ((fontFamily === 'Readex Pro' || fontFamily === 'Majalla') ? 400 : 700));
