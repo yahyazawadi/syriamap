@@ -1173,13 +1173,13 @@ select:disabled {
   padding: 2px 4px;
   border-radius: 2px;
   border: 1px solid transparent;
-  transition: border-color 0.1s ease;
-  will-change: transform;
+  transition: border-color 0.1s ease, opacity 0.12s linear;
+  will-change: transform, opacity;
   contain: layout style;
 }
 
 .map-label-node.is-culled {
-  visibility: hidden;
+  opacity: 0;
   pointer-events: none;
 }
 

@@ -205,6 +205,10 @@ let cachedInsetCtx = null;
 let cachedCompassSvg = null;
 let cachedScaleKmLabel = null;
 let cachedScaleBarLine = null;
+let labelCollisionTimer = null;
+let labelCollisionIdleId = null;
+let lastCollisionRunAt = 0;
+const LABEL_COLLISION_INTERVAL_MS = 100;
 const labelNodes = new Map();
 let visibleLabelEntries = [];
 let hiddenLabelEntries = [];
@@ -1770,9 +1774,10 @@ function scheduleOverlayUpdate(full = true) {
     overlayNeedsCompass = false;
     if (doFull) {
       renderGrid();
-      positionLabels();
+      positionVisibleLabelsFast();
       renderInset();
       renderScaleBar();
+      scheduleLabelCollisionPass(false);
     }
     if (doCompass) {
       renderCompass();
@@ -1957,7 +1962,98 @@ function rebuildLabelNodes() {
   }
 }
 
-function positionLabels() {
+function cancelScheduledLabelCollision() {
+  if (labelCollisionTimer !== null) {
+    clearTimeout(labelCollisionTimer);
+    labelCollisionTimer = null;
+  }
+  if (labelCollisionIdleId !== null) {
+    if (typeof window.cancelIdleCallback === 'function') {
+      window.cancelIdleCallback(labelCollisionIdleId);
+    } else {
+      cancelAnimationFrame(labelCollisionIdleId);
+    }
+    labelCollisionIdleId = null;
+  }
+}
+
+function scheduleCollisionIdle() {
+  if (typeof window.requestIdleCallback === 'function') {
+    labelCollisionIdleId = window.requestIdleCallback(() => {
+      labelCollisionIdleId = null;
+      lastCollisionRunAt = performance.now();
+      updateLabelCollisions();
+    }, { timeout: 60 });
+  } else {
+    labelCollisionIdleId = requestAnimationFrame(() => {
+      labelCollisionIdleId = null;
+      lastCollisionRunAt = performance.now();
+      updateLabelCollisions();
+    });
+  }
+}
+
+function scheduleLabelCollisionPass(immediate = false) {
+  if (immediate) {
+    cancelScheduledLabelCollision();
+    lastCollisionRunAt = performance.now();
+    updateLabelCollisions();
+    return;
+  }
+
+  const now = performance.now();
+  const elapsed = now - lastCollisionRunAt;
+  if (elapsed >= LABEL_COLLISION_INTERVAL_MS) {
+    if (labelCollisionTimer !== null || labelCollisionIdleId !== null) return;
+    scheduleCollisionIdle();
+    return;
+  }
+
+  if (labelCollisionTimer !== null) return;
+  const delay = Math.max(16, LABEL_COLLISION_INTERVAL_MS - elapsed);
+  labelCollisionTimer = setTimeout(() => {
+    labelCollisionTimer = null;
+    scheduleCollisionIdle();
+  }, delay);
+}
+
+// Ultra-light transform-only pass for currently visible labels during active scroll/zoom.
+// Zero layout reads, zero collision checks, zero class/visibility toggling.
+function positionVisibleLabelsFast() {
+  if (!map) return;
+
+  for (const entry of hiddenLabelEntries) {
+    if (!entry.shown) continue;
+    const pt = map.project([entry.lbl.lng, entry.lbl.lat]);
+    if (
+      !Number.isFinite(entry.lastX) ||
+      !Number.isFinite(entry.lastY) ||
+      Math.abs(pt.x - entry.lastX) > 0.05 ||
+      Math.abs(pt.y - entry.lastY) > 0.05
+    ) {
+      entry.lastX = pt.x;
+      entry.lastY = pt.y;
+      entry.node.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0) translate(-50%, -50%)`;
+    }
+  }
+
+  for (const entry of visibleLabelEntries) {
+    if (!entry.shown) continue;
+    const pt = map.project([entry.lbl.lng, entry.lbl.lat]);
+    if (
+      !Number.isFinite(entry.lastX) ||
+      !Number.isFinite(entry.lastY) ||
+      Math.abs(pt.x - entry.lastX) > 0.05 ||
+      Math.abs(pt.y - entry.lastY) > 0.05
+    ) {
+      entry.lastX = pt.x;
+      entry.lastY = pt.y;
+      entry.node.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0) translate(-50%, -50%)`;
+    }
+  }
+}
+
+function updateLabelCollisions() {
   if (!map) return;
   const { w, h } = getCachedArtboardSize();
   const margin = 80;
@@ -1972,11 +2068,13 @@ function positionLabels() {
       }
       continue;
     }
-    if (!entry.shown) {
+    const justShown = !entry.shown;
+    if (justShown) {
       entry.node.classList.remove('is-culled');
       entry.shown = true;
     }
     if (
+      justShown ||
       !Number.isFinite(entry.lastX) ||
       !Number.isFinite(entry.lastY) ||
       Math.abs(pt.x - entry.lastX) > 0.05 ||
@@ -2020,11 +2118,13 @@ function positionLabels() {
     }
 
     acceptedBoxes.push(box);
-    if (!entry.shown) {
+    const justShown = !entry.shown;
+    if (justShown) {
       entry.node.classList.remove('is-culled');
       entry.shown = true;
     }
     if (
+      justShown ||
       !Number.isFinite(entry.lastX) ||
       !Number.isFinite(entry.lastY) ||
       Math.abs(pt.x - entry.lastX) > 0.05 ||
@@ -2035,6 +2135,11 @@ function positionLabels() {
       entry.node.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0) translate(-50%, -50%)`;
     }
   }
+}
+
+function positionLabels() {
+  if (!map) return;
+  scheduleLabelCollisionPass(true);
 }
 
 function renderLabels() {
@@ -2984,6 +3089,7 @@ function initMap() {
   });
 
   map.on('moveend', () => {
+    scheduleLabelCollisionPass(true);
     const c = map.getCenter();
     state.center = [c.lng, c.lat];
     state.zoom = map.getZoom();
