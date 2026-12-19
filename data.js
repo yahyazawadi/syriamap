@@ -1,0 +1,929 @@
+// Levant Map Studio — Flat Papery Survey & Vintage Atlas Cartography
+// Data sources (free, zero API keys):
+// - Vector tiles: OpenFreeMap (OpenStreetMap / Natural Earth)
+// - Satellite greenery underlay: Esri World Imagery (free, no key)
+// - Optional subtle elevation shading: AWS Open Data Terrarium DEM
+
+export const REGION_PRESETS = [
+  {
+    id: 'golan-south',
+    name: 'Golan & Southern Syria',
+    arName: 'الجولان وجنوب سورية',
+    center: [35.95, 33.14],
+    zoom: 8.42,
+    bearing: 0,
+    pitch: 0
+  },
+  {
+    id: 'syria-full',
+    name: 'Syria (Full)',
+    arName: 'سورية (كاملة)',
+    center: [38.95, 35.02],
+    zoom: 6.3,
+    bearing: 0,
+    pitch: 0
+  },
+  {
+    id: 'levant',
+    name: 'The Levant',
+    arName: 'بلاد الشام',
+    center: [36.2, 33.55],
+    zoom: 6.55,
+    bearing: 0,
+    pitch: 0
+  },
+  {
+    id: 'levant-wider',
+    name: 'Levant, Turkey & Egypt',
+    arName: 'الشام وتركيا ومصر',
+    center: [36.1, 34.0],
+    zoom: 5.15,
+    bearing: 0,
+    pitch: 0
+  },
+  {
+    id: 'damascus',
+    name: 'Damascus & Anti-Lebanon',
+    arName: 'دمشق وجبال لبنان الشرقية',
+    center: [36.24, 33.51],
+    zoom: 9.2,
+    bearing: 0,
+    pitch: 0
+  },
+  {
+    id: 'northern-syria',
+    name: 'Northern Syria',
+    arName: 'شمال سورية',
+    center: [37.08, 36.15],
+    zoom: 7.45,
+    bearing: 0,
+    pitch: 0
+  },
+  {
+    id: 'northeast',
+    name: 'Northeast / Euphrates',
+    arName: 'الجزيرة والفرات',
+    center: [40.25, 35.85],
+    zoom: 6.85,
+    bearing: 0,
+    pitch: 0
+  }
+];
+
+export const MAP_FONTS = [
+  { id: 'Readex Pro', label: 'Readex Pro Regular', weight: 400 },
+  { id: 'Majalla', label: 'Sakkal Majalla (Local)', weight: 400 },
+  { id: 'Amiri', label: 'Amiri (Editorial Serif)', weight: 700 },
+  { id: 'Noto Naskh Arabic', label: 'Noto Naskh Arabic (Think-Tank)', weight: 700 },
+  { id: 'Cairo', label: 'Cairo (Modern Sans)', weight: 600 }
+];
+
+export const GRID_COLORS = {
+  'survey-blue': { label: 'Survey Blue', stroke: 'rgba(84, 148, 178, 0.38)', text: 'rgba(54, 102, 126, 0.85)' },
+  'sepia': { label: 'Warm Sepia', stroke: 'rgba(130, 104, 72, 0.30)', text: 'rgba(92, 72, 48, 0.82)' },
+  'charcoal': { label: 'Faint Charcoal', stroke: 'rgba(42, 36, 29, 0.22)', text: 'rgba(42, 36, 29, 0.72)' }
+};
+
+export const DISPUTED_BORDER_STYLES = {
+  dotted: { label: 'Dotted (default)', dash: [0.8, 2.2], color: null, widthMul: 1.15 },
+  dashed: { label: 'Dashed', dash: [4.5, 3.0], color: null, widthMul: 1.0 },
+  solid: { label: 'Solid', dash: [1, 0], color: null, widthMul: 1.0 },
+  amber: { label: 'Amber Highlight', dash: [2.5, 2.0], color: '#B56E2D', widthMul: 1.45 },
+  crimson: { label: 'Crimson Dashed', dash: [4, 2.5], color: '#A63628', widthMul: 1.25 },
+  hidden: { label: 'Hidden', dash: null, color: null, widthMul: 0 }
+};
+
+export const STYLE_PALETTES = {
+  'os-survey': {
+    id: 'os-survey',
+    name: 'OS Topographic Paper',
+    subtitle: 'Flat cream sheet, sage woods, pale blue sea, survey grid',
+    useSatelliteUnderlay: false,
+    defaultFont: 'Readex Pro',
+    paperTint: '#F4EFE1',
+    paperOpacity: 0.20,
+    vignetteStrength: 0.08,
+    background: '#F5F0E3',
+    land: '#F5F0E3',
+    wood: '#C8D8B0',
+    grass: '#DFE8CA',
+    sand: '#F2E7CC',
+    wetland: '#C2D8C7',
+    physicalOpacity: 0.45,
+    physicalSaturation: -0.08,
+    physicalBrightnessMin: 0.24,
+    physicalContrast: -0.15,
+    water: '#C2DEE8',
+    waterLine: '#84B4C7',
+    waterOutline: '#6A9DB2',
+    urban: '#EAE2CE',
+    boundaryAdmin2: '#2D2720',
+    boundaryAdmin2Casing: '#E2D2AE',
+    boundaryAdmin4: '#7E7262',
+    roadMajor: '#C98F82',
+    roadMinor: '#BFB399',
+    hillshadeShadow: '#8B7960',
+    hillshadeHighlight: '#FFFDF5',
+    hillshadeAccent: '#BFA988',
+    hillshadeExaggeration: 0.14,
+    defaultTerrainOn: false,
+    defaultGridOn: true,
+    defaultGridColor: 'survey-blue',
+    labelColors: {
+      country: '#28221A',
+      region: '#6C563C',
+      water: '#356E87',
+      city: '#28221A',
+      peak: '#6B4F32',
+      custom: '#28221A'
+    },
+    haloColor: 'rgba(245, 240, 227, 0.90)',
+    frameColor: '#3A3228',
+    insetOcean: '#C2DEE8',
+    insetLand: '#F2EBD9',
+    insetHighlight: '#B84A32'
+  },
+  'vintage-flat': {
+    id: 'vintage-flat',
+    name: 'Vintage Flat Atlas',
+    subtitle: 'Muted warm ochre, sage & dusty rose editorial paper',
+    useSatelliteUnderlay: false,
+    defaultFont: 'Amiri',
+    paperTint: '#EFE4C9',
+    paperOpacity: 0.24,
+    vignetteStrength: 0.14,
+    background: '#EADDBB',
+    land: '#EADDBB',
+    wood: '#BCC592',
+    grass: '#D4D9A6',
+    sand: '#EFE5CA',
+    wetland: '#B9CAB0',
+    physicalOpacity: 0.50,
+    physicalSaturation: -0.04,
+    physicalBrightnessMin: 0.20,
+    physicalContrast: -0.15,
+    water: '#B4CFD8',
+    waterLine: '#86ACC0',
+    waterOutline: '#6E95A8',
+    urban: '#DFCFA9',
+    boundaryAdmin2: '#33291F',
+    boundaryAdmin2Casing: '#D5B67D',
+    boundaryAdmin4: '#786752',
+    roadMajor: '#C49A74',
+    roadMinor: '#CBB894',
+    hillshadeShadow: '#7D6344',
+    hillshadeHighlight: '#FFF9E8',
+    hillshadeAccent: '#A68860',
+    hillshadeExaggeration: 0.16,
+    defaultTerrainOn: false,
+    defaultGridOn: true,
+    defaultGridColor: 'sepia',
+    labelColors: {
+      country: '#2A2117',
+      region: '#5D4830',
+      water: '#33647B',
+      city: '#2A2117',
+      peak: '#573F26',
+      custom: '#2A2117'
+    },
+    haloColor: 'rgba(234, 221, 187, 0.90)',
+    frameColor: '#3A3025',
+    insetOcean: '#B4CFD8',
+    insetLand: '#E6D6B0',
+    insetHighlight: '#B84A32'
+  },
+  'parchment-relief': {
+    id: 'parchment-relief',
+    name: 'Soft Parchment Relief',
+    subtitle: 'Warm atlas sheet with subtle shaded elevation',
+    useSatelliteUnderlay: false,
+    defaultFont: 'Noto Naskh Arabic',
+    paperTint: '#F0E4C8',
+    paperOpacity: 0.24,
+    vignetteStrength: 0.20,
+    background: '#E8DAB8',
+    land: '#E6D6B0',
+    wood: '#B4BD8A',
+    grass: '#C9CCA0',
+    sand: '#EAE0C4',
+    wetland: '#B0C6AC',
+    physicalOpacity: 0.54,
+    physicalSaturation: 0.04,
+    physicalBrightnessMin: 0.16,
+    physicalContrast: -0.15,
+    water: '#9CC0D0',
+    waterLine: '#729CB0',
+    waterOutline: '#5C8294',
+    urban: '#D7C49F',
+    boundaryAdmin2: '#2D241B',
+    boundaryAdmin2Casing: '#C99848',
+    boundaryAdmin4: '#6E5E4B',
+    roadMajor: '#B9A079',
+    roadMinor: '#CCB996',
+    hillshadeShadow: '#644C30',
+    hillshadeHighlight: '#FFF6DE',
+    hillshadeAccent: '#9A7D56',
+    hillshadeExaggeration: 0.42,
+    defaultTerrainOn: true,
+    defaultGridOn: true,
+    defaultGridColor: 'sepia',
+    labelColors: {
+      country: '#2A2117',
+      region: '#4E3D28',
+      water: '#33627A',
+      city: '#2A2117',
+      peak: '#4D3822',
+      custom: '#2A2117'
+    },
+    haloColor: 'rgba(240, 228, 200, 0.88)',
+    frameColor: '#3A3025',
+    insetOcean: '#A8C4D2',
+    insetLand: '#E6D6B0',
+    insetHighlight: '#C05136'
+  },
+  'natural-satellite': {
+    id: 'natural-satellite',
+    name: 'Natural Satellite Atlas',
+    subtitle: 'Rich real imagery, muted sea, warm crisp borders',
+    useSatelliteUnderlay: true,
+    defaultFont: 'Readex Pro',
+    paperTint: '#F4ECDA',
+    paperOpacity: 0.08,
+    vignetteStrength: 0.10,
+    background: '#E6DCC6',
+    land: '#C9B996',
+    wood: '#6E8558',
+    grass: '#95A270',
+    sand: '#D9C8A2',
+    wetland: '#7D987D',
+    physicalOpacity: 0.86,
+    physicalOpacityZoom11: 0.62,
+    physicalSaturation: 0.18,
+    physicalContrast: 0.10,
+    physicalBrightnessMin: 0.04,
+    physicalBrightnessMax: 0.97,
+    water: '#7BAAC0',
+    waterOpacity: 0.92,
+    waterLine: '#5D8FA8',
+    waterOutline: '#4A778E',
+    urban: '#D4C6AA',
+    boundaryAdmin2: '#231D16',
+    boundaryAdmin2Casing: 'rgba(244, 236, 218, 0.72)',
+    boundaryAdmin4: '#5B4E3F',
+    roadMajor: '#C7966C',
+    roadMinor: '#BFB195',
+    hillshadeShadow: '#4E3F2B',
+    hillshadeHighlight: '#FFF8E6',
+    hillshadeAccent: '#8C7452',
+    hillshadeExaggeration: 0.24,
+    defaultTerrainOn: true,
+    defaultGridOn: true,
+    defaultGridColor: 'charcoal',
+    labelColors: {
+      country: '#1F1912',
+      region: '#463724',
+      water: '#245269',
+      city: '#1F1912',
+      peak: '#4A3420',
+      custom: '#1F1912'
+    },
+    haloColor: 'rgba(244, 236, 218, 0.88)',
+    frameColor: '#2E261E',
+    insetOcean: '#7BAAC0',
+    insetLand: '#D8CBB0',
+    insetHighlight: '#B84A32'
+  }
+};
+
+export function buildMapLibreStyle(paletteId, options = {}) {
+  const p = STYLE_PALETTES[paletteId] || STYLE_PALETTES['os-survey'];
+  const showTerrain = Boolean(options.showTerrain);
+  const showRoads = options.showRoads !== false;
+  const showAdmin4 = options.showAdmin4 !== false;
+  const showUrban = options.showUrban !== false;
+  const hillshadeBoost = typeof options.terrainStrength === 'number' ? options.terrainStrength : 1.0;
+  const disputedMode = options.disputedBorderStyle || 'dotted';
+  const disputedCfg = DISPUTED_BORDER_STYLES[disputedMode] || DISPUTED_BORDER_STYLES.dotted;
+
+  const disputedVisible = disputedMode !== 'hidden' ? 'visible' : 'none';
+  const disputedPaint = {
+    'line-color': disputedCfg.color || p.boundaryAdmin2,
+    'line-width': [
+      'interpolate', ['linear'], ['zoom'],
+      5, 1.15 * disputedCfg.widthMul,
+      8, 1.75 * disputedCfg.widthMul,
+      11, 2.2 * disputedCfg.widthMul
+    ],
+    'line-opacity': 0.92
+  };
+  if (disputedCfg.dash && disputedMode !== 'solid') {
+    disputedPaint['line-dasharray'] = disputedCfg.dash;
+  }
+
+  const sources = {
+    openmaptiles: {
+      type: 'vector',
+      url: 'https://tiles.openfreemap.org/planet'
+    },
+    terrain: {
+      type: 'raster-dem',
+      tiles: [
+        'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
+      ],
+      encoding: 'terrarium',
+      tileSize: 256,
+      maxzoom: 14,
+      attribution: 'Terrain: AWS Open Data / Mapzen'
+    }
+  };
+
+  if (p.useSatelliteUnderlay) {
+    sources.physical = {
+      type: 'raster',
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+      ],
+      tileSize: 256,
+      maxzoom: 16,
+      attribution: 'Imagery: Esri, Maxar, Earthstar Geographics'
+    };
+  }
+
+  const layers = [
+    {
+      id: 'background',
+      type: 'background',
+      paint: { 'background-color': p.background }
+    }
+  ];
+
+  if (p.useSatelliteUnderlay) {
+    layers.push({
+      id: 'physical-underlay',
+      type: 'raster',
+      source: 'physical',
+      paint: {
+        'raster-opacity': [
+          'interpolate', ['linear'], ['zoom'],
+          4, p.physicalOpacity,
+          8, p.physicalOpacity,
+          11, p.physicalOpacityZoom11 ?? 0.62
+        ],
+        'raster-saturation': p.physicalSaturation,
+        'raster-contrast': p.physicalContrast,
+        'raster-brightness-min': p.physicalBrightnessMin,
+        'raster-brightness-max': p.physicalBrightnessMax ?? 1,
+        'raster-fade-duration': 200
+      }
+    });
+  }
+
+  const lcMul = p.useSatelliteUnderlay ? 0.1 : 1;
+
+  layers.push(
+      {
+        id: 'landcover-wood',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['in', 'class', 'wood', 'forest'],
+        paint: {
+          'fill-color': p.wood,
+          'fill-opacity': 0.78 * lcMul
+        }
+      },
+      {
+        id: 'landcover-grass',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['in', 'class', 'grass', 'farmland'],
+        paint: {
+          'fill-color': p.grass,
+          'fill-opacity': 0.62 * lcMul
+        }
+      },
+      {
+        id: 'landcover-sand',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['==', 'class', 'sand'],
+        paint: {
+          'fill-color': p.sand,
+          'fill-opacity': 0.60 * lcMul
+        }
+      },
+      {
+        id: 'landcover-wetland',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['==', 'class', 'wetland'],
+        paint: {
+          'fill-color': p.wetland,
+          'fill-opacity': 0.70 * lcMul
+        }
+      },
+      {
+        id: 'landuse-residential',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landuse',
+        filter: ['in', 'class', 'residential', 'commercial', 'industrial', 'suburb'],
+        layout: {
+          visibility: showUrban ? 'visible' : 'none'
+        },
+        paint: {
+          'fill-color': p.urban,
+          'fill-opacity': p.useSatelliteUnderlay ? 0.25 : 0.68
+        }
+      },
+      {
+        id: 'hillshade-base',
+        type: 'hillshade',
+        source: 'terrain',
+        layout: {
+          visibility: showTerrain ? 'visible' : 'none'
+        },
+        paint: {
+          'hillshade-exaggeration': Math.min(0.85, p.hillshadeExaggeration * hillshadeBoost),
+          'hillshade-shadow-color': p.hillshadeShadow,
+          'hillshade-highlight-color': p.hillshadeHighlight,
+          'hillshade-accent-color': p.hillshadeAccent,
+          'hillshade-illumination-direction': 315,
+          'hillshade-illumination-anchor': 'map'
+        }
+      },
+      {
+        id: 'waterway-rivers',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'waterway',
+        filter: ['in', 'class', 'river', 'canal'],
+        paint: {
+          'line-color': p.waterLine,
+          'line-width': [
+            'interpolate', ['linear'], ['zoom'],
+            5, 0.85,
+            9, 2.0,
+            12, 3.2
+          ],
+          'line-opacity': 0.90
+        }
+      },
+      {
+        id: 'water-bodies',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'water',
+        paint: {
+          'fill-color': p.water,
+          'fill-opacity': p.waterOpacity ?? 1
+        }
+      },
+      {
+        id: 'water-outline',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'water',
+        paint: {
+          'line-color': p.waterOutline,
+          'line-width': [
+            'interpolate', ['linear'], ['zoom'],
+            5, 0.65,
+            9, 1.05,
+            12, 1.5
+          ],
+          'line-opacity': 0.78
+        }
+      },
+      {
+        id: 'roads-minor',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 8,
+        filter: ['in', 'class', 'secondary', 'tertiary'],
+        layout: {
+          visibility: showRoads ? 'visible' : 'none',
+          'line-cap': 'round',
+          'line-join': 'round'
+        },
+        paint: {
+          'line-color': p.roadMinor,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.55, 12, 1.2],
+          'line-opacity': 0.68
+        }
+      },
+      {
+        id: 'roads-major',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        filter: ['in', 'class', 'motorway', 'trunk', 'primary'],
+        layout: {
+          visibility: showRoads ? 'visible' : 'none',
+          'line-cap': 'round',
+          'line-join': 'round'
+        },
+        paint: {
+          'line-color': p.roadMajor,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.35, 6, 0.65, 9, 1.25, 12, 2.1],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0.45, 6, 0.72, 10, 0.78]
+        }
+      },
+      {
+        id: 'boundary-admin4',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'boundary',
+        filter: ['all', ['==', 'admin_level', 4], ['!=', 'maritime', 1], ['!=', 'disputed', 1]],
+        layout: {
+          visibility: showAdmin4 ? 'visible' : 'none',
+          'line-join': 'round'
+        },
+        paint: {
+          'line-color': p.boundaryAdmin4,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 0.85],
+          'line-dasharray': [3, 2],
+          'line-opacity': 0.55
+        }
+      },
+      {
+        id: 'boundary-admin2-casing',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'boundary',
+        filter: ['all', ['==', 'admin_level', 2], ['!=', 'maritime', 1], ['!=', 'disputed', 1]],
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round'
+        },
+        paint: {
+          'line-color': p.boundaryAdmin2Casing,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 5, 2.4, 8, 3.8, 11, 4.8],
+          'line-opacity': p.useSatelliteUnderlay ? 1 : 0.52
+        }
+      },
+      // Solid international borders (non-disputed)
+      {
+        id: 'boundary-admin2-solid',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'boundary',
+        filter: ['all', ['==', 'admin_level', 2], ['!=', 'maritime', 1], ['!=', 'disputed', 1]],
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round'
+        },
+        paint: {
+          'line-color': p.boundaryAdmin2,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.05, 8, 1.55, 11, 2.0],
+          'line-opacity': 0.92
+        }
+      },
+      // Disputed / Golan territory lines (easily changeable: dotted / dashed / solid / amber / crimson / hidden)
+      {
+        id: 'boundary-disputed',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'boundary',
+        filter: ['all', ['in', 'admin_level', 2, 4], ['!=', 'maritime', 1], ['==', 'disputed', 1]],
+        layout: {
+          visibility: disputedVisible,
+          'line-join': 'round',
+          'line-cap': 'round'
+        },
+        paint: disputedPaint
+      }
+  );
+
+  return {
+    version: 8,
+    name: p.name,
+    sources,
+    layers
+  };
+}
+
+// Editable, draggable Arabic labels pinned to real [lng, lat] coordinates
+export const INITIAL_LABELS = [
+  // Countries
+  { id: 'c-syria', text: 'سورية', lng: 36.45, lat: 33.12, type: 'country', size: 22, visible: false },
+  { id: 'c-syria-full', text: 'سورية', lng: 38.55, lat: 35.05, type: 'country', size: 24, visible: true },
+  { id: 'c-lebanon', text: 'لبنان', lng: 35.86, lat: 33.93, type: 'country', size: 16, visible: true },
+  { id: 'c-jordan', text: 'الأردن', lng: 36.75, lat: 31.25, type: 'country', size: 18, visible: true },
+  { id: 'c-palestine', text: 'فلسطين', lng: 35.22, lat: 32.02, type: 'country', size: 16, visible: true },
+  { id: 'c-iraq', text: 'العراق', lng: 43.40, lat: 33.25, type: 'country', size: 21, visible: true },
+  { id: 'c-turkey', text: 'تركيا', lng: 35.45, lat: 38.65, type: 'country', size: 23, visible: true },
+  { id: 'c-egypt', text: 'مصر', lng: 30.80, lat: 29.35, type: 'country', size: 22, visible: true },
+  { id: 'c-cyprus', text: 'قبرص', lng: 33.30, lat: 35.10, type: 'country', size: 14, visible: true },
+  { id: 'c-saudi', text: 'السعودية', lng: 40.80, lat: 28.80, type: 'country', size: 21, visible: true },
+  { id: 'c-kuwait', text: 'الكويت', lng: 47.55, lat: 29.32, type: 'country', size: 14, visible: true },
+
+  // Water Bodies
+  { id: 'w-med', text: 'البحر\nالمتوسط', lng: 33.65, lat: 33.75, type: 'water', size: 16, visible: true },
+  { id: 'w-redsea', text: 'البحر الأحمر', lng: 34.65, lat: 27.30, type: 'water', size: 14, visible: true },
+  { id: 'w-blacksea', text: 'البحر الأسود', lng: 35.00, lat: 42.30, type: 'water', size: 15, visible: true },
+  { id: 'w-deadsea', text: 'البحر الميت', lng: 35.50, lat: 31.55, type: 'water', size: 11, visible: true },
+  { id: 'w-tiberias', text: 'بحيرة\nطبريا', lng: 35.58, lat: 32.81, type: 'water', size: 11, visible: true },
+  { id: 'w-assad', text: 'بحيرة الأسد', lng: 38.18, lat: 35.92, type: 'water', size: 11, visible: true },
+  { id: 'w-aqaba', text: 'خليج العقبة', lng: 34.80, lat: 29.00, type: 'water', size: 10, visible: true },
+  { id: 'w-suez', text: 'خليج السويس', lng: 33.10, lat: 28.95, type: 'water', size: 10, visible: true },
+  { id: 'w-euphrates', text: 'نهر الفرات', lng: 39.62, lat: 35.72, type: 'water', size: 11, visible: true },
+  { id: 'w-tigris', text: 'نهر دجلة', lng: 43.55, lat: 34.85, type: 'water', size: 11, visible: true },
+  { id: 'w-nile', text: 'نهر النيل', lng: 31.22, lat: 29.15, type: 'water', size: 11, visible: true },
+  { id: 'w-jordan', text: 'نهر الأردن', lng: 35.56, lat: 32.28, type: 'water', size: 10, visible: true },
+
+  // Regions & Mountains
+  { id: 'r-hermon', text: 'جبل الشيخ\n2,814 م', lng: 35.855, lat: 33.416, type: 'peak', size: 11, visible: true },
+  { id: 'r-golan', text: 'مرتفعات\nالجولان', lng: 35.74, lat: 33.01, type: 'region', size: 12, visible: true },
+  { id: 'r-hawran', text: 'جبل حوران', lng: 36.74, lat: 32.72, type: 'region', size: 12, visible: true },
+  { id: 'r-beqaa', text: 'سهل البقاع', lng: 35.95, lat: 33.86, type: 'region', size: 11, visible: true },
+  { id: 'r-badia', text: 'البادية السورية', lng: 39.15, lat: 34.10, type: 'region', size: 13, visible: true },
+  { id: 'r-sinai', text: 'صحراء سيناء', lng: 33.78, lat: 29.45, type: 'region', size: 13, visible: true },
+  { id: 'r-sham-desert', text: 'بادية الشام', lng: 38.75, lat: 32.20, type: 'region', size: 13, visible: true },
+  { id: 'r-taurus', text: 'جبال طوروس', lng: 34.15, lat: 37.35, type: 'region', size: 13, visible: true },
+  { id: 'r-syrian-coast', text: 'الساحل السوري', lng: 35.95, lat: 35.22, type: 'region', size: 11, visible: true },
+
+  // Syria Cities & Towns
+  { id: 't-damascus', text: 'دمشق', lng: 36.292, lat: 33.513, type: 'city', size: 14, visible: true },
+  { id: 't-aleppo', text: 'حلب', lng: 37.161, lat: 36.202, type: 'city', size: 13, visible: true },
+  { id: 't-homs', text: 'حمص', lng: 36.716, lat: 34.732, type: 'city', size: 12, visible: true },
+  { id: 't-hama', text: 'حماة', lng: 36.755, lat: 35.131, type: 'city', size: 12, visible: true },
+  { id: 't-latakia', text: 'اللاذقية', lng: 35.792, lat: 35.531, type: 'city', size: 12, visible: true },
+  { id: 't-tartus', text: 'طرطوس', lng: 35.887, lat: 34.889, type: 'city', size: 11, visible: true },
+  { id: 't-idlib', text: 'إدلب', lng: 36.634, lat: 35.931, type: 'city', size: 11, visible: true },
+  { id: 't-daraa', text: 'درعا', lng: 36.102, lat: 32.618, type: 'city', size: 12, visible: true },
+  { id: 't-suwayda', text: 'السويداء', lng: 36.566, lat: 32.709, type: 'city', size: 11, visible: true },
+  { id: 't-quneitra', text: 'القنيطرة', lng: 35.825, lat: 33.125, type: 'city', size: 12, visible: true },
+  { id: 't-kiswah', text: 'الكسوة', lng: 36.245, lat: 33.356, type: 'city', size: 10, visible: true },
+  { id: 't-douma', text: 'دوما', lng: 36.403, lat: 33.572, type: 'city', size: 10, visible: true },
+  { id: 't-yabroud', text: 'يبرود', lng: 36.657, lat: 33.967, type: 'city', size: 10, visible: true },
+  { id: 't-nabk', text: 'النبك', lng: 36.727, lat: 34.025, type: 'city', size: 10, visible: true },
+  { id: 't-qatana', text: 'قطنا', lng: 36.077, lat: 33.436, type: 'city', size: 10, visible: true },
+  { id: 't-izraa', text: 'إزرع', lng: 36.254, lat: 32.869, type: 'city', size: 10, visible: true },
+  { id: 't-nawa', text: 'نوى', lng: 36.040, lat: 32.890, type: 'city', size: 10, visible: true },
+  { id: 't-busra', text: 'بصرى', lng: 36.482, lat: 32.518, type: 'city', size: 10, visible: true },
+  { id: 't-palmyra', text: 'تدمر', lng: 38.284, lat: 34.558, type: 'city', size: 12, visible: true },
+  { id: 't-raqqa', text: 'الرقة', lng: 39.007, lat: 35.952, type: 'city', size: 12, visible: true },
+  { id: 't-tabqa', text: 'الطبقة', lng: 38.545, lat: 35.833, type: 'city', size: 10, visible: true },
+  { id: 't-manbij', text: 'منبج', lng: 37.955, lat: 36.528, type: 'city', size: 11, visible: true },
+  { id: 't-albab', text: 'الباب', lng: 37.516, lat: 36.370, type: 'city', size: 10, visible: true },
+  { id: 't-azaz', text: 'أعزاز', lng: 37.046, lat: 36.587, type: 'city', size: 10, visible: true },
+  { id: 't-jarablus', text: 'جرابلس', lng: 38.011, lat: 36.818, type: 'city', size: 10, visible: true },
+  { id: 't-ain-alarab', text: 'عين العرب', lng: 38.353, lat: 36.890, type: 'city', size: 10, visible: true },
+  { id: 't-deir', text: 'دير الزور', lng: 40.141, lat: 35.335, type: 'city', size: 12, visible: true },
+  { id: 't-mayadin', text: 'الميادين', lng: 40.451, lat: 35.019, type: 'city', size: 10, visible: true },
+  { id: 't-albukamal', text: 'البوكمال', lng: 40.919, lat: 34.452, type: 'city', size: 10, visible: true },
+  { id: 't-hasakah', text: 'الحسكة', lng: 40.742, lat: 36.502, type: 'city', size: 12, visible: true },
+  { id: 't-qamishli', text: 'القامشلي', lng: 41.224, lat: 37.052, type: 'city', size: 11, visible: true },
+  { id: 't-ras-alain', text: 'رأس العين', lng: 40.070, lat: 36.851, type: 'city', size: 10, visible: true },
+  { id: 't-jableh', text: 'جبلة', lng: 35.925, lat: 35.362, type: 'city', size: 10, visible: true },
+  { id: 't-baniyas', text: 'بانياس', lng: 35.948, lat: 35.182, type: 'city', size: 10, visible: true },
+  { id: 't-maarrat', text: 'معرة النعمان', lng: 36.675, lat: 35.647, type: 'city', size: 10, visible: true },
+  { id: 't-jisr', text: 'جسر الشغور', lng: 36.319, lat: 35.814, type: 'city', size: 10, visible: true },
+  { id: 't-salamiyah', text: 'سلمية', lng: 37.053, lat: 35.011, type: 'city', size: 10, visible: true },
+  { id: 't-qusayr', text: 'القصير', lng: 36.578, lat: 34.509, type: 'city', size: 10, visible: true },
+
+  // Jordan
+  { id: 't-amman', text: 'عمّان', lng: 35.928, lat: 31.953, type: 'city', size: 13, visible: true },
+  { id: 't-irbid', text: 'إربد', lng: 35.850, lat: 32.556, type: 'city', size: 11, visible: true },
+  { id: 't-ramtha', text: 'الرمثا', lng: 36.008, lat: 32.559, type: 'city', size: 10, visible: true },
+  { id: 't-mafraq', text: 'المفرق', lng: 36.208, lat: 32.342, type: 'city', size: 11, visible: true },
+  { id: 't-jerash', text: 'جرش', lng: 35.899, lat: 32.275, type: 'city', size: 10, visible: true },
+  { id: 't-ajloun', text: 'عجلون', lng: 35.752, lat: 32.333, type: 'city', size: 10, visible: true },
+  { id: 't-salt', text: 'السلط', lng: 35.727, lat: 32.039, type: 'city', size: 10, visible: true },
+  { id: 't-zarqa', text: 'الزرقاء', lng: 36.094, lat: 32.061, type: 'city', size: 11, visible: true },
+  { id: 't-madaba', text: 'مادبا', lng: 35.794, lat: 31.716, type: 'city', size: 10, visible: true },
+  { id: 't-karak', text: 'الكرك', lng: 35.705, lat: 31.185, type: 'city', size: 11, visible: true },
+  { id: 't-tafilah', text: 'الطفيلة', lng: 35.604, lat: 30.838, type: 'city', size: 10, visible: true },
+  { id: 't-maan', text: 'معان', lng: 35.734, lat: 30.193, type: 'city', size: 11, visible: true },
+  { id: 't-aqaba', text: 'العقبة', lng: 35.006, lat: 29.532, type: 'city', size: 11, visible: true },
+  { id: 't-azraq', text: 'الأزرق', lng: 36.830, lat: 31.832, type: 'city', size: 10, visible: true },
+  { id: 't-ruwayshid', text: 'الرويشد', lng: 38.204, lat: 32.501, type: 'city', size: 10, visible: true },
+  { id: 't-umm-qais', text: 'أم قيس', lng: 35.678, lat: 32.654, type: 'city', size: 10, visible: true },
+  { id: 't-shuna', text: 'الشونة الشمالية', lng: 35.607, lat: 32.612, type: 'city', size: 10, visible: true },
+
+  // Lebanon
+  { id: 't-beirut', text: 'بيروت', lng: 35.501, lat: 33.893, type: 'city', size: 13, visible: true },
+  { id: 't-tripoli-lb', text: 'طرابلس', lng: 35.834, lat: 34.436, type: 'city', size: 11, visible: true },
+  { id: 't-sidon', text: 'صيدا', lng: 35.371, lat: 33.563, type: 'city', size: 11, visible: true },
+  { id: 't-tyre', text: 'صور', lng: 35.196, lat: 33.271, type: 'city', size: 10, visible: true },
+  { id: 't-zahle', text: 'زحلة', lng: 35.902, lat: 33.846, type: 'city', size: 10, visible: true },
+  { id: 't-baalbek', text: 'بعلبك', lng: 36.208, lat: 34.006, type: 'city', size: 11, visible: true },
+  { id: 't-byblos', text: 'جبيل', lng: 35.648, lat: 34.121, type: 'city', size: 10, visible: true },
+  { id: 't-nabatieh', text: 'النبطية', lng: 35.484, lat: 33.378, type: 'city', size: 10, visible: true },
+  { id: 't-marjayoun', text: 'مرجعيون', lng: 35.591, lat: 33.361, type: 'city', size: 10, visible: true },
+  { id: 't-rashaya', text: 'راشيا', lng: 35.845, lat: 33.501, type: 'city', size: 10, visible: true },
+
+  // Palestine
+  { id: 't-jerusalem', text: 'القدس', lng: 35.214, lat: 31.768, type: 'city', size: 13, visible: true },
+  { id: 't-haifa', text: 'حيفا', lng: 34.989, lat: 32.794, type: 'city', size: 11, visible: true },
+  { id: 't-jaffa', text: 'يافا', lng: 34.752, lat: 32.052, type: 'city', size: 11, visible: true },
+  { id: 't-nazareth', text: 'الناصرة', lng: 35.303, lat: 32.700, type: 'city', size: 10, visible: true },
+  { id: 't-safed', text: 'صفد', lng: 35.496, lat: 32.964, type: 'city', size: 10, visible: true },
+  { id: 't-tiberias', text: 'طبرية', lng: 35.531, lat: 32.792, type: 'city', size: 10, visible: true },
+  { id: 't-acre', text: 'عكا', lng: 35.076, lat: 32.927, type: 'city', size: 10, visible: true },
+  { id: 't-baysan', text: 'بيسان', lng: 35.498, lat: 32.502, type: 'city', size: 10, visible: true },
+  { id: 't-hebron', text: 'الخليل', lng: 35.099, lat: 31.532, type: 'city', size: 11, visible: true },
+  { id: 't-nablus', text: 'نابلس', lng: 35.254, lat: 32.221, type: 'city', size: 11, visible: true },
+  { id: 't-jenin', text: 'جنين', lng: 35.299, lat: 32.460, type: 'city', size: 10, visible: true },
+  { id: 't-gaza', text: 'غزة', lng: 34.467, lat: 31.501, type: 'city', size: 12, visible: true },
+  { id: 't-jericho', text: 'أريحا', lng: 35.450, lat: 31.866, type: 'city', size: 10, visible: true },
+  { id: 't-beersheba', text: 'بئر السبع', lng: 34.791, lat: 31.253, type: 'city', size: 11, visible: true },
+
+  // Southern & Central Turkey
+  { id: 't-ankara', text: 'أنقرة', lng: 32.859, lat: 39.933, type: 'city', size: 13, visible: true },
+  { id: 't-gaziantep', text: 'غازي عنتاب', lng: 37.383, lat: 37.066, type: 'city', size: 12, visible: true },
+  { id: 't-adana', text: 'أضنة', lng: 35.321, lat: 37.000, type: 'city', size: 12, visible: true },
+  { id: 't-antakya', text: 'أنطاكية', lng: 36.162, lat: 36.202, type: 'city', size: 11, visible: true },
+  { id: 't-iskenderun', text: 'إسكندرون', lng: 36.173, lat: 36.587, type: 'city', size: 10, visible: true },
+  { id: 't-mersin', text: 'مرسين', lng: 34.641, lat: 36.812, type: 'city', size: 11, visible: true },
+  { id: 't-urfa', text: 'أورفا', lng: 38.795, lat: 37.167, type: 'city', size: 11, visible: true },
+  { id: 't-diyarbakir', text: 'ديار بكر', lng: 40.230, lat: 37.914, type: 'city', size: 11, visible: true },
+  { id: 't-mardin', text: 'ماردين', lng: 40.735, lat: 37.313, type: 'city', size: 11, visible: true },
+  { id: 't-nusaybin', text: 'نصيبين', lng: 41.219, lat: 37.074, type: 'city', size: 10, visible: true },
+  { id: 't-kilis', text: 'كلس', lng: 37.115, lat: 36.716, type: 'city', size: 10, visible: true },
+  { id: 't-konya', text: 'قونية', lng: 32.493, lat: 37.871, type: 'city', size: 12, visible: true },
+  { id: 't-kayseri', text: 'قيصري', lng: 35.485, lat: 38.731, type: 'city', size: 11, visible: true },
+  { id: 't-malatya', text: 'ملاطية', lng: 38.316, lat: 38.355, type: 'city', size: 11, visible: true },
+  { id: 't-antalya', text: 'أنطاليا', lng: 30.713, lat: 36.897, type: 'city', size: 12, visible: true },
+
+  // Iraq
+  { id: 't-baghdad', text: 'بغداد', lng: 44.366, lat: 33.315, type: 'city', size: 13, visible: true },
+  { id: 't-mosul', text: 'الموصل', lng: 43.130, lat: 36.340, type: 'city', size: 12, visible: true },
+  { id: 't-erbil', text: 'أربيل', lng: 44.009, lat: 36.191, type: 'city', size: 11, visible: true },
+  { id: 't-kirkuk', text: 'كركوك', lng: 44.392, lat: 35.468, type: 'city', size: 11, visible: true },
+  { id: 't-duhok', text: 'دهوك', lng: 42.999, lat: 36.867, type: 'city', size: 10, visible: true },
+  { id: 't-ramadi', text: 'الرمادي', lng: 43.307, lat: 33.421, type: 'city', size: 11, visible: true },
+  { id: 't-fallujah', text: 'الفلوجة', lng: 43.786, lat: 33.350, type: 'city', size: 10, visible: true },
+  { id: 't-alqaim', text: 'القائم', lng: 41.069, lat: 34.391, type: 'city', size: 10, visible: true },
+  { id: 't-rutbah', text: 'الرطبة', lng: 40.285, lat: 33.038, type: 'city', size: 10, visible: true },
+  { id: 't-najaf', text: 'النجف', lng: 44.336, lat: 32.000, type: 'city', size: 11, visible: true },
+  { id: 't-karbala', text: 'كربلاء', lng: 44.025, lat: 32.616, type: 'city', size: 11, visible: true },
+  { id: 't-basra', text: 'البصرة', lng: 47.783, lat: 30.508, type: 'city', size: 12, visible: true },
+  { id: 't-tikrit', text: 'تكريت', lng: 43.679, lat: 34.606, type: 'city', size: 10, visible: true },
+  { id: 't-samarra', text: 'سامراء', lng: 43.875, lat: 34.196, type: 'city', size: 10, visible: true },
+
+  // Egypt (Nile Delta & Sinai)
+  { id: 't-cairo', text: 'القاهرة', lng: 31.236, lat: 30.044, type: 'city', size: 13, visible: true },
+  { id: 't-alexandria', text: 'الإسكندرية', lng: 29.919, lat: 31.200, type: 'city', size: 12, visible: true },
+  { id: 't-portsaid', text: 'بورسعيد', lng: 32.302, lat: 31.265, type: 'city', size: 11, visible: true },
+  { id: 't-ismailia', text: 'الإسماعيلية', lng: 32.271, lat: 30.597, type: 'city', size: 10, visible: true },
+  { id: 't-suez', text: 'السويس', lng: 32.550, lat: 29.967, type: 'city', size: 11, visible: true },
+  { id: 't-arish', text: 'العريش', lng: 33.798, lat: 31.132, type: 'city', size: 11, visible: true },
+  { id: 't-rafah', text: 'رفح', lng: 34.243, lat: 31.296, type: 'city', size: 10, visible: true },
+  { id: 't-taba', text: 'طابا', lng: 34.896, lat: 29.492, type: 'city', size: 10, visible: true },
+  { id: 't-sharm', text: 'شرم الشيخ', lng: 34.330, lat: 27.916, type: 'city', size: 11, visible: true },
+  { id: 't-eltor', text: 'الطور', lng: 33.622, lat: 28.242, type: 'city', size: 10, visible: true },
+  { id: 't-damietta', text: 'دمياط', lng: 31.814, lat: 31.417, type: 'city', size: 10, visible: true },
+  { id: 't-mansoura', text: 'المنصورة', lng: 31.380, lat: 31.041, type: 'city', size: 10, visible: true },
+
+  // Northern Saudi Arabia
+  { id: 't-tabuk', text: 'تبوك', lng: 36.566, lat: 28.384, type: 'city', size: 12, visible: true },
+  { id: 't-qurayyat', text: 'القريات', lng: 37.343, lat: 31.331, type: 'city', size: 10, visible: true },
+  { id: 't-turaif', text: 'طريف', lng: 38.663, lat: 31.678, type: 'city', size: 10, visible: true },
+  { id: 't-arar', text: 'عرعر', lng: 41.038, lat: 30.975, type: 'city', size: 11, visible: true },
+  { id: 't-sakaka', text: 'سكاكا', lng: 40.206, lat: 29.969, type: 'city', size: 11, visible: true },
+  { id: 't-haql', text: 'حقل', lng: 34.941, lat: 29.288, type: 'city', size: 10, visible: true },
+
+  // Cyprus
+  { id: 't-nicosia', text: 'نيقوسيا', lng: 33.382, lat: 35.185, type: 'city', size: 11, visible: true },
+  { id: 't-limassol', text: 'ليماسول', lng: 33.041, lat: 34.679, type: 'city', size: 10, visible: true },
+  { id: 't-larnaca', text: 'لارنكا', lng: 33.629, lat: 34.922, type: 'city', size: 10, visible: true },
+  { id: 't-famagusta', text: 'فاماغوستا', lng: 33.941, lat: 35.117, type: 'city', size: 10, visible: true },
+  { id: 't-paphos', text: 'بافوس', lng: 32.425, lat: 34.772, type: 'city', size: 10, visible: true }
+];
+
+export const REGION_LABEL_SETS = {
+  'golan-south': [
+    'c-syria', 'c-lebanon', 'c-jordan', 'c-palestine',
+    'w-med', 'w-tiberias', 'w-jordan',
+    'r-hermon', 'r-golan', 'r-hawran', 'r-beqaa',
+    't-damascus', 't-quneitra', 't-kiswah', 't-douma', 't-qatana', 't-daraa', 't-suwayda', 't-izraa', 't-nawa', 't-busra',
+    't-irbid', 't-ramtha', 't-mafraq', 't-ajloun', 't-umm-qais', 't-shuna',
+    't-beirut', 't-sidon', 't-tyre', 't-zahle', 't-nabatieh', 't-marjayoun', 't-rashaya',
+    't-safed', 't-tiberias', 't-haifa', 't-acre', 't-nazareth', 't-baysan', 't-jenin'
+  ],
+  'syria-full': [
+    'c-syria-full', 'c-lebanon', 'c-jordan', 'c-palestine', 'c-iraq', 'c-turkey', 'c-cyprus', 'c-saudi',
+    'w-med', 'w-assad', 'w-euphrates', 'w-tigris', 'w-deadsea', 'w-tiberias',
+    'r-badia', 'r-sham-desert', 'r-syrian-coast', 'r-taurus', 'r-hawran',
+    't-damascus', 't-aleppo', 't-homs', 't-hama', 't-latakia', 't-tartus', 't-idlib', 't-daraa', 't-suwayda', 't-quneitra',
+    't-palmyra', 't-raqqa', 't-tabqa', 't-manbij', 't-albab', 't-azaz', 't-jarablus', 't-ain-alarab',
+    't-deir', 't-mayadin', 't-albukamal', 't-hasakah', 't-qamishli', 't-ras-alain',
+    't-jableh', 't-baniyas', 't-maarrat', 't-jisr', 't-salamiyah', 't-qusayr',
+    't-beirut', 't-tripoli-lb', 't-amman', 't-irbid', 't-gaziantep', 't-adana', 't-antakya', 't-urfa', 't-mardin', 't-mosul', 't-alqaim', 't-rutbah'
+  ],
+  'levant': [
+    'c-syria-full', 'c-lebanon', 'c-jordan', 'c-palestine', 'c-cyprus', 'c-iraq', 'c-turkey', 'c-egypt', 'c-saudi',
+    'w-med', 'w-tiberias', 'w-deadsea', 'w-assad', 'w-euphrates', 'w-aqaba', 'w-jordan',
+    'r-badia', 'r-sham-desert', 'r-sinai', 'r-golan', 'r-hawran', 'r-beqaa',
+    't-damascus', 't-aleppo', 't-homs', 't-hama', 't-latakia', 't-tartus', 't-idlib', 't-daraa', 't-suwayda', 't-palmyra', 't-raqqa', 't-deir',
+    't-beirut', 't-tripoli-lb', 't-sidon', 't-tyre', 't-baalbek',
+    't-amman', 't-irbid', 't-zarqa', 't-karak', 't-maan', 't-aqaba', 't-ruwayshid',
+    't-jerusalem', 't-haifa', 't-jaffa', 't-nazareth', 't-nablus', 't-hebron', 't-gaza', 't-beersheba',
+    't-nicosia', 't-limassol', 't-larnaca', 't-famagusta', 't-paphos',
+    't-arish', 't-rafah', 't-taba', 't-antakya', 't-gaziantep', 't-adana', 't-mersin', 't-tabuk', 't-qurayyat', 't-turaif'
+  ],
+  'levant-wider': [
+    'c-syria-full', 'c-lebanon', 'c-jordan', 'c-palestine', 'c-iraq', 'c-turkey', 'c-egypt', 'c-cyprus', 'c-saudi', 'c-kuwait',
+    'w-med', 'w-redsea', 'w-blacksea', 'w-deadsea', 'w-tiberias', 'w-assad', 'w-aqaba', 'w-suez', 'w-euphrates', 'w-tigris', 'w-nile',
+    'r-badia', 'r-sham-desert', 'r-sinai', 'r-taurus',
+    't-damascus', 't-aleppo', 't-homs', 't-latakia', 't-palmyra', 't-raqqa', 't-deir', 't-hasakah', 't-qamishli',
+    't-beirut', 't-tripoli-lb', 't-amman', 't-aqaba', 't-jerusalem', 't-haifa', 't-gaza',
+    't-ankara', 't-konya', 't-kayseri', 't-antalya', 't-adana', 't-mersin', 't-gaziantep', 't-urfa', 't-diyarbakir', 't-malatya',
+    't-baghdad', 't-mosul', 't-erbil', 't-kirkuk', 't-najaf', 't-karbala', 't-basra', 't-ramadi',
+    't-cairo', 't-alexandria', 't-portsaid', 't-ismailia', 't-suez', 't-arish', 't-sharm', 't-eltor', 't-damietta', 't-mansoura',
+    't-tabuk', 't-arar', 't-sakaka', 't-nicosia', 't-limassol'
+  ],
+  'damascus': [
+    'c-syria', 'c-lebanon',
+    'r-hermon', 'r-golan', 'r-beqaa',
+    't-damascus', 't-kiswah', 't-douma', 't-qatana', 't-yabroud', 't-nabk', 't-quneitra',
+    't-beirut', 't-zahle', 't-baalbek', 't-sidon', 't-rashaya', 't-marjayoun'
+  ],
+  'northern-syria': [
+    'c-syria-full', 'c-turkey', 'c-cyprus',
+    'w-med', 'w-assad', 'w-euphrates',
+    'r-syrian-coast', 'r-taurus',
+    't-aleppo', 't-idlib', 't-latakia', 't-tartus', 't-hama', 't-homs', 't-jableh', 't-baniyas', 't-maarrat', 't-jisr', 't-salamiyah',
+    't-raqqa', 't-tabqa', 't-manbij', 't-albab', 't-azaz', 't-jarablus', 't-ain-alarab',
+    't-antakya', 't-iskenderun', 't-gaziantep', 't-kilis', 't-urfa', 't-adana', 't-mersin'
+  ],
+  'northeast': [
+    'c-syria-full', 'c-iraq', 'c-turkey',
+    'w-assad', 'w-euphrates', 'w-tigris',
+    'r-badia',
+    't-raqqa', 't-tabqa', 't-manbij', 't-jarablus', 't-ain-alarab',
+    't-deir', 't-mayadin', 't-albukamal', 't-hasakah', 't-qamishli', 't-ras-alain', 't-palmyra',
+    't-urfa', 't-diyarbakir', 't-mardin', 't-nusaybin',
+    't-mosul', 't-duhok', 't-erbil', 't-kirkuk', 't-alqaim', 't-tikrit'
+  ]
+};
+
+export const ASPECT_PRESETS = [
+  { id: 'free', label: 'Free', ratio: null },
+  { id: '16:9', label: '16:9', ratio: 16 / 9 },
+  { id: '4:3', label: '4:3', ratio: 4 / 3 },
+  { id: '1:1', label: '1:1', ratio: 1 },
+  { id: '4:5', label: '4:5', ratio: 4 / 5 }
+];
+
+export const LINE_STYLES = {
+  amber: { label: 'Amber Highlight', color: '#C98A32', casing: '#2D241B', width: 3.4, dash: null },
+  dotted: { label: 'Dotted Border', color: '#2D2720', casing: '#F4EFE1', width: 2.4, dash: [2, 3] },
+  crimson: { label: 'Crimson Dashed', color: '#A8382B', casing: '#F4EFE4', width: 2.6, dash: [6, 4] },
+  ink: { label: 'Espresso Solid', color: '#2A2117', casing: null, width: 2.4, dash: null },
+  slate: { label: 'Slate Blue', color: '#456D85', casing: '#F4EFE4', width: 2.6, dash: [5, 3] }
+};
+
+export const ZONE_STYLES = {
+  'buffer-slate': { label: 'Buffer Slate Wash', fill: '#5F849E', opacity: 0.34, stroke: '#3B5C73', dash: [4, 3] },
+  'amber-tint': { label: 'Amber Focus Zone', fill: '#CFA049', opacity: 0.28, stroke: '#8F6319', dash: [4, 3] },
+  'olive-tint': { label: 'Olive Region', fill: '#7B8F63', opacity: 0.26, stroke: '#4A5B37', dash: null },
+  'crimson-tint': { label: 'Alert Zone', fill: '#B55143', opacity: 0.22, stroke: '#8C2D20', dash: [5, 3] }
+};
+
+// Lightweight Eastern Mediterranean inset locator map bounds & country outlines
+export const INSET_BOUNDS = { minLng: 28.5, maxLng: 46.5, minLat: 28.5, maxLat: 39.8 };
+
+export const INSET_COUNTRIES = [
+  {
+    name: 'سورية',
+    labelPos: [38.9, 35.1],
+    coords: [[35.7,35.9],[36.7,36.8],[38.0,36.8],[40.0,36.9],[42.3,37.1],[41.2,35.3],[40.9,34.4],[38.8,33.4],[37.1,32.5],[36.0,32.7],[35.6,33.2],[36.2,34.0],[36.5,34.6],[35.9,34.7],[35.7,35.9]]
+  },
+  {
+    name: 'العراق',
+    labelPos: [43.2, 33.4],
+    coords: [[42.3,37.1],[44.8,37.2],[46.3,35.2],[46.5,30.5],[44.2,29.1],[40.0,31.9],[38.8,33.4],[40.9,34.4],[41.2,35.3],[42.3,37.1]]
+  },
+  {
+    name: 'الأردن',
+    labelPos: [36.8, 31.1],
+    coords: [[35.6,33.2],[36.0,32.7],[37.1,32.5],[38.8,33.4],[39.2,32.2],[37.0,30.5],[36.0,29.5],[35.0,29.6],[35.4,31.0],[35.5,32.6],[35.6,33.2]]
+  },
+  {
+    name: 'تركيا',
+    labelPos: [36.2, 38.4],
+    coords: [[28.5,36.8],[32.0,36.2],[34.5,36.4],[35.9,36.6],[36.2,36.1],[35.7,35.9],[36.7,36.8],[38.0,36.8],[40.0,36.9],[42.3,37.1],[44.8,37.2],[46.5,39.8],[28.5,39.8],[28.5,36.8]]
+  },
+  {
+    name: 'مصر',
+    labelPos: [31.6, 30.1],
+    coords: [[28.5,28.5],[34.9,28.5],[34.9,29.6],[34.3,31.2],[32.5,31.4],[30.0,31.2],[28.5,31.1],[28.5,28.5]]
+  },
+  {
+    name: 'لبنان',
+    labelPos: null,
+    coords: [[35.9,34.7],[36.5,34.6],[36.2,34.0],[35.6,33.2],[35.1,33.1],[35.5,33.9],[35.9,34.7]]
+  },
+  {
+    name: 'فلسطين',
+    labelPos: null,
+    coords: [[35.1,33.1],[35.6,33.2],[35.5,32.6],[35.4,31.0],[35.0,29.6],[34.3,31.2],[34.6,31.8],[34.9,32.8],[35.1,33.1]]
+  }
+];
