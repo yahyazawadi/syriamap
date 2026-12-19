@@ -1358,7 +1358,58 @@ export const INITIAL_LABELS = [
   { id: 't-qana', text: 'قانا', lng: 35.299, lat: 33.208, type: 'city', size: 10, visible: true },
   { id: 't-jouwayya', text: 'جويا', lng: 35.339, lat: 33.243, type: 'city', size: 10, visible: true },
   { id: 't-shebaa', text: 'شبعا', lng: 35.702, lat: 33.343, type: 'city', size: 10, visible: true },
-  { id: 't-kfarshouba', text: 'كفرشوبا', lng: 35.687, lat: 33.309, type: 'city', size: 10, visible: true }
+  { id: 't-kfarshouba', text: 'كفرشوبا', lng: 35.687, lat: 33.309, type: 'city', size: 10, visible: true },
+
+  // Expanded Golan Heights, Quneitra & Hermon Foothills
+  { id: 't-majdal-shams', text: 'مجدل شمس', lng: 35.773, lat: 33.268, type: 'city', size: 10, visible: true },
+  { id: 't-buqata', text: 'بقعاثا', lng: 35.779, lat: 33.203, type: 'city', size: 10, visible: true },
+  { id: 't-masadah', text: 'مسعدة', lng: 35.760, lat: 33.230, type: 'city', size: 10, visible: true },
+  { id: 't-ein-qiniyye', text: 'عين قنية', lng: 35.731, lat: 33.237, type: 'city', size: 10, visible: true },
+  { id: 't-ghajar', text: 'الغجر', lng: 35.624, lat: 33.273, type: 'city', size: 10, visible: true },
+  { id: 't-khan-arnabah', text: 'خان أرنبة', lng: 35.892, lat: 33.184, type: 'city', size: 10, visible: true },
+  { id: 't-madinat-alsalam', text: 'مدينة السلام', lng: 35.873, lat: 33.172, type: 'city', size: 10, visible: true },
+  { id: 't-jubata-alkhashab', text: 'جباثا الخشب', lng: 35.832, lat: 33.226, type: 'city', size: 10, visible: true },
+  { id: 't-hader', text: 'حضر', lng: 35.833, lat: 33.285, type: 'city', size: 10, visible: true },
+  { id: 't-beit-jinn', text: 'بيت جن', lng: 35.885, lat: 33.314, type: 'city', size: 10, visible: true },
+  { id: 't-al-rafid', text: 'الرفيد', lng: 35.901, lat: 32.955, type: 'city', size: 10, visible: true },
+  { id: 't-al-hamidiyah', text: 'الحميدية', lng: 35.848, lat: 33.156, type: 'city', size: 10, visible: true },
+  { id: 't-bir-ajam', text: 'بئر عجم', lng: 35.867, lat: 33.053, type: 'city', size: 10, visible: true },
+  { id: 't-bariqa', text: 'بريقة', lng: 35.871, lat: 33.043, type: 'city', size: 10, visible: true },
+  { id: 't-fiq', text: 'فيق', lng: 35.702, lat: 32.779, type: 'city', size: 10, visible: true },
+  { id: 't-saham-aljawlan', text: 'سحم الجولان', lng: 35.935, lat: 32.781, type: 'city', size: 10, visible: true },
+  { id: 't-al-himmah', text: 'الحمة', lng: 35.669, lat: 32.685, type: 'city', size: 10, visible: true },
+  { id: 't-banias-golan', text: 'بانياس', lng: 35.694, lat: 33.249, type: 'city', size: 10, visible: true },
+
+  // Expanded Southern Syria — Daraa, Houran & Yarmouk Basin
+  { id: 't-jasim', text: 'جاسم', lng: 36.060, lat: 32.992, type: 'city', size: 10, visible: true },
+  { id: 't-inkhil', text: 'إنخل', lng: 36.129, lat: 33.021, type: 'city', size: 10, visible: true },
+  { id: 't-sanamayn', text: 'الصنمين', lng: 36.184, lat: 33.071, type: 'city', size: 10, visible: true },
+  { id: 't-shaykh-miskin', text: 'الشيخ مسكين', lng: 36.159, lat: 32.828, type: 'city', size: 10, visible: true },
+  { id: 't-dael', text: 'داعل', lng: 36.130, lat: 32.754, type: 'city', size: 10, visible: true },
+  { id: 't-tafas', text: 'طفس', lng: 36.069, lat: 32.738, type: 'city', size: 10, visible: true },
+  { id: 't-muzayrib', text: 'مزيريب', lng: 36.027, lat: 32.711, type: 'city', size: 10, visible: true },
+  { id: 't-nassib', text: 'نصيب', lng: 36.190, lat: 32.550, type: 'city', size: 10, visible: true },
+  { id: 't-khirbet-ghazaleh', text: 'خربة غزالة', lng: 36.203, lat: 32.735, type: 'city', size: 10, visible: true },
+  { id: 't-busra-alharir', text: 'بصر الحرير', lng: 36.340, lat: 32.843, type: 'city', size: 10, visible: true },
+  { id: 't-al-hirak', text: 'الحراك', lng: 36.305, lat: 32.751, type: 'city', size: 10, visible: true },
+  { id: 't-jalin', text: 'جلين', lng: 35.990, lat: 32.754, type: 'city', size: 10, visible: true },
+  { id: 't-al-shajara', text: 'الشجرة', lng: 35.883, lat: 32.772, type: 'city', size: 10, visible: true },
+  { id: 't-tasil', text: 'تسيل', lng: 35.971, lat: 32.835, type: 'city', size: 10, visible: true },
+  { id: 't-kafr-shams', text: 'كفر شمس', lng: 36.104, lat: 33.118, type: 'city', size: 10, visible: true },
+  { id: 't-al-harra', text: 'الحارة', lng: 36.006, lat: 33.057, type: 'city', size: 10, visible: true },
+  { id: 't-al-karak-alsharqi', text: 'الكرك الشرقي', lng: 36.335, lat: 32.618, type: 'city', size: 10, visible: true },
+  { id: 't-ghabaghib', text: 'غباغب', lng: 36.226, lat: 33.184, type: 'city', size: 10, visible: true },
+
+  // Expanded Southern Syria — Suwayda & Jabal al-Arab
+  { id: 't-shahba', text: 'شهبا', lng: 36.629, lat: 32.854, type: 'city', size: 10, visible: true },
+  { id: 't-salkhad', text: 'صلخد', lng: 36.711, lat: 32.492, type: 'city', size: 10, visible: true },
+  { id: 't-qanawat', text: 'قنوات', lng: 36.617, lat: 32.756, type: 'city', size: 10, visible: true },
+  { id: 't-al-qurayya', text: 'القريا', lng: 36.597, lat: 32.543, type: 'city', size: 10, visible: true },
+  { id: 't-al-kafr', text: 'الكفر', lng: 36.642, lat: 32.633, type: 'city', size: 10, visible: true },
+  { id: 't-al-mazraa', text: 'المزرعة', lng: 36.483, lat: 32.783, type: 'city', size: 10, visible: true },
+  { id: 't-malah', text: 'ملح', lng: 36.852, lat: 32.507, type: 'city', size: 10, visible: true },
+  { id: 't-shaqqa', text: 'شقا', lng: 36.693, lat: 32.895, type: 'city', size: 10, visible: true },
+  { id: 't-ariqa', text: 'عريقة', lng: 36.483, lat: 32.889, type: 'city', size: 10, visible: true }
 ];
 
 export const REGION_LABEL_SETS = {
@@ -1369,7 +1420,13 @@ export const REGION_LABEL_SETS = {
     't-damascus', 't-quneitra', 't-kiswah', 't-douma', 't-qatana', 't-daraa', 't-suwayda', 't-izraa', 't-nawa', 't-busra',
     't-irbid', 't-ramtha', 't-mafraq', 't-ajloun', 't-umm-qais', 't-shuna',
     't-beirut', 't-sidon', 't-tyre', 't-zahle', 't-nabatieh', 't-marjayoun', 't-rashaya',
-    't-safed', 't-tiberias', 't-haifa', 't-acre', 't-nazareth', 't-baysan', 't-jenin'
+    't-safed', 't-tiberias', 't-haifa', 't-acre', 't-nazareth', 't-baysan', 't-jenin',
+    't-majdal-shams', 't-buqata', 't-masadah', 't-ein-qiniyye', 't-ghajar',
+    't-khan-arnabah', 't-madinat-alsalam', 't-jubata-alkhashab', 't-hader', 't-beit-jinn',
+    't-al-rafid', 't-al-hamidiyah', 't-bir-ajam', 't-bariqa', 't-fiq', 't-saham-aljawlan', 't-al-himmah', 't-banias-golan',
+    't-jasim', 't-inkhil', 't-sanamayn', 't-shaykh-miskin', 't-dael', 't-tafas', 't-muzayrib', 't-nassib', 't-khirbet-ghazaleh',
+    't-busra-alharir', 't-al-hirak', 't-jalin', 't-al-shajara', 't-tasil', 't-kafr-shams', 't-al-harra', 't-al-karak-alsharqi', 't-ghabaghib',
+    't-shahba', 't-salkhad', 't-qanawat', 't-al-qurayya', 't-al-kafr', 't-al-mazraa', 't-malah', 't-shaqqa', 't-ariqa'
   ],
   'syria-full': [
     'c-syria-full', 'c-lebanon', 'c-jordan', 'c-palestine', 'c-iraq', 'c-turkey', 'c-cyprus', 'c-saudi',
@@ -1379,7 +1436,13 @@ export const REGION_LABEL_SETS = {
     't-palmyra', 't-raqqa', 't-tabqa', 't-manbij', 't-albab', 't-azaz', 't-jarablus', 't-ain-alarab',
     't-deir', 't-mayadin', 't-albukamal', 't-hasakah', 't-qamishli', 't-ras-alain',
     't-jableh', 't-baniyas', 't-maarrat', 't-jisr', 't-salamiyah', 't-qusayr',
-    't-beirut', 't-tripoli-lb', 't-amman', 't-irbid', 't-gaziantep', 't-adana', 't-antakya', 't-urfa', 't-mardin', 't-mosul', 't-alqaim', 't-rutbah'
+    't-beirut', 't-tripoli-lb', 't-amman', 't-irbid', 't-gaziantep', 't-adana', 't-antakya', 't-urfa', 't-mardin', 't-mosul', 't-alqaim', 't-rutbah',
+    't-majdal-shams', 't-buqata', 't-masadah', 't-ein-qiniyye', 't-ghajar',
+    't-khan-arnabah', 't-madinat-alsalam', 't-jubata-alkhashab', 't-hader', 't-beit-jinn',
+    't-al-rafid', 't-al-hamidiyah', 't-bir-ajam', 't-bariqa', 't-fiq', 't-saham-aljawlan', 't-al-himmah', 't-banias-golan',
+    't-jasim', 't-inkhil', 't-sanamayn', 't-shaykh-miskin', 't-dael', 't-tafas', 't-muzayrib', 't-nassib', 't-khirbet-ghazaleh',
+    't-busra-alharir', 't-al-hirak', 't-jalin', 't-al-shajara', 't-tasil', 't-kafr-shams', 't-al-harra', 't-al-karak-alsharqi', 't-ghabaghib',
+    't-shahba', 't-salkhad', 't-qanawat', 't-al-qurayya', 't-al-kafr', 't-al-mazraa', 't-malah', 't-shaqqa', 't-ariqa'
   ],
   'levant': [
     'c-syria-full', 'c-lebanon', 'c-jordan', 'c-palestine', 'c-cyprus', 'c-iraq', 'c-turkey', 'c-egypt', 'c-saudi',
@@ -1395,6 +1458,12 @@ export const REGION_LABEL_SETS = {
     't-ramiyah', 't-ayta-alshaab', 't-rmeish', 't-debel', 't-ain-ebel', 't-maroun-alras', 't-yaroun', 't-hanine',
     't-al-taybeh', 't-odaisseh', 't-kfarkela', 't-khiyam', 't-deir-mimas', 't-qlaiaa', 't-meiss-eljabal', 't-houla', 't-markaba',
     't-blida-lb', 't-aitaroun', 't-shakra', 't-tebnine', 't-qana', 't-jouwayya', 't-shebaa', 't-kfarshouba',
+    't-majdal-shams', 't-buqata', 't-masadah', 't-ein-qiniyye', 't-ghajar',
+    't-khan-arnabah', 't-madinat-alsalam', 't-jubata-alkhashab', 't-hader', 't-beit-jinn',
+    't-al-rafid', 't-al-hamidiyah', 't-bir-ajam', 't-bariqa', 't-fiq', 't-saham-aljawlan', 't-al-himmah', 't-banias-golan',
+    't-jasim', 't-inkhil', 't-sanamayn', 't-shaykh-miskin', 't-dael', 't-tafas', 't-muzayrib', 't-nassib', 't-khirbet-ghazaleh',
+    't-busra-alharir', 't-al-hirak', 't-jalin', 't-al-shajara', 't-tasil', 't-kafr-shams', 't-al-harra', 't-al-karak-alsharqi', 't-ghabaghib',
+    't-shahba', 't-salkhad', 't-qanawat', 't-al-qurayya', 't-al-kafr', 't-al-mazraa', 't-malah', 't-shaqqa', 't-ariqa',
     't-arish', 't-rafah', 't-taba', 't-antakya', 't-gaziantep', 't-adana', 't-mersin', 't-tabuk', 't-qurayyat', 't-turaif'
   ],
   'levant-wider': [
@@ -1411,7 +1480,13 @@ export const REGION_LABEL_SETS = {
     't-bint-jbeil', 't-hasbaya', 't-jezzine', 't-naqoura', 't-alma-alshaab', 't-tayr-harfa', 't-dhayra', 't-yarin', 't-marwahin',
     't-ramiyah', 't-ayta-alshaab', 't-rmeish', 't-debel', 't-ain-ebel', 't-maroun-alras', 't-yaroun', 't-hanine',
     't-al-taybeh', 't-odaisseh', 't-kfarkela', 't-khiyam', 't-deir-mimas', 't-qlaiaa', 't-meiss-eljabal', 't-houla', 't-markaba',
-    't-blida-lb', 't-aitaroun', 't-shakra', 't-tebnine', 't-qana', 't-jouwayya', 't-shebaa', 't-kfarshouba'
+    't-blida-lb', 't-aitaroun', 't-shakra', 't-tebnine', 't-qana', 't-jouwayya', 't-shebaa', 't-kfarshouba',
+    't-majdal-shams', 't-buqata', 't-masadah', 't-ein-qiniyye', 't-ghajar',
+    't-khan-arnabah', 't-madinat-alsalam', 't-jubata-alkhashab', 't-hader', 't-beit-jinn',
+    't-al-rafid', 't-al-hamidiyah', 't-bir-ajam', 't-bariqa', 't-fiq', 't-saham-aljawlan', 't-al-himmah', 't-banias-golan',
+    't-jasim', 't-inkhil', 't-sanamayn', 't-shaykh-miskin', 't-dael', 't-tafas', 't-muzayrib', 't-nassib', 't-khirbet-ghazaleh',
+    't-busra-alharir', 't-al-hirak', 't-jalin', 't-al-shajara', 't-tasil', 't-kafr-shams', 't-al-harra', 't-al-karak-alsharqi', 't-ghabaghib',
+    't-shahba', 't-salkhad', 't-qanawat', 't-al-qurayya', 't-al-kafr', 't-al-mazraa', 't-malah', 't-shaqqa', 't-ariqa'
   ],
   'damascus': [
     'c-syria', 'c-lebanon',
