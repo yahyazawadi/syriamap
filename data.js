@@ -150,7 +150,7 @@ export const STYLE_PALETTES = {
     labelColors: {
       country: '#28221A',
       region: '#6C563C',
-      water: '#356E87',
+      water: '#28221A',
       city: '#28221A',
       peak: '#6B4F32',
       custom: '#28221A'
@@ -199,7 +199,7 @@ export const STYLE_PALETTES = {
     labelColors: {
       country: '#2A2117',
       region: '#5D4830',
-      water: '#33647B',
+      water: '#2A2117',
       city: '#2A2117',
       peak: '#573F26',
       custom: '#2A2117'
@@ -248,7 +248,7 @@ export const STYLE_PALETTES = {
     labelColors: {
       country: '#2A2117',
       region: '#4E3D28',
-      water: '#33627A',
+      water: '#2A2117',
       city: '#2A2117',
       peak: '#4D3822',
       custom: '#2A2117'
@@ -300,7 +300,7 @@ export const STYLE_PALETTES = {
     labelColors: {
       country: '#1F1912',
       region: '#463724',
-      water: '#245269',
+      water: '#1F1912',
       city: '#1F1912',
       peak: '#4A3420',
       custom: '#1F1912'
