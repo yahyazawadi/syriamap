@@ -2645,7 +2645,15 @@ function initMap() {
   });
 
   map.on('click', (e) => {
-    if (!state.interactionMode) return;
+    if (!state.interactionMode) {
+      if (state.selectedLabelId) {
+        state.selectedLabelId = null;
+        syncLabelEditor();
+        renderLabels();
+        renderLabelList();
+      }
+      return;
+    }
 
     if (state.interactionMode === 'add-label') {
       const newLabel = {
