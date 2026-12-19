@@ -1923,6 +1923,24 @@ function renderLabels() {
   positionLabels();
 }
 
+let rightDownX = 0;
+let rightDownY = 0;
+let rightDragged = false;
+
+document.addEventListener('pointerdown', (e) => {
+  if (e.button === 2) {
+    rightDownX = e.clientX;
+    rightDownY = e.clientY;
+    rightDragged = false;
+  }
+}, true);
+
+document.addEventListener('pointermove', (e) => {
+  if ((e.buttons & 2) && Math.hypot(e.clientX - rightDownX, e.clientY - rightDownY) > 4) {
+    rightDragged = true;
+  }
+}, true);
+
 function attachHiddenHitboxHandlers(node, lbl) {
   const show = (e) => {
     e.preventDefault();
@@ -1933,13 +1951,19 @@ function attachHiddenHitboxHandlers(node, lbl) {
     saveSettings();
   };
   node.addEventListener('click', show);
-  node.addEventListener('contextmenu', show);
+  node.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (rightDragged) return;
+    show(e);
+  });
 }
 
 function attachLabelDrag(node, lbl) {
   node.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (rightDragged) return;
     state.selectedLabelId = lbl.id;
     syncLabelEditor();
     renderLabels();
