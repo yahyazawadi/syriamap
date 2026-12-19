@@ -1429,7 +1429,8 @@ select:disabled {
   font-style: italic;
 }
 
-.map-label-node[data-type="city"] {
+.map-label-node[data-type="city"],
+.map-label-node[data-type="village"] {
   font-weight: 700;
 }
 

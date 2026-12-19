@@ -56,6 +56,7 @@ export function resolveLabelStyle(label, state, palette, fontMeta = null) {
 
   const color = normalizeHex(catStyle.color)
     || palette?.labelColors?.[label?.type]
+    || (label?.type === 'village' ? palette?.labelColors?.city : null)
     || palette?.labelColors?.custom
     || '#28221A';
 
@@ -74,7 +75,7 @@ export function resolveLabelStyle(label, state, palette, fontMeta = null) {
 
   const showDot = typeof catStyle.showDot === 'boolean'
     ? catStyle.showDot
-    : (category === 'city' ? (state?.showCityDots !== false) : false);
+    : (category === 'city' ? (state?.showCityDots !== false) : (category === 'village'));
 
   return {
     category,
@@ -133,6 +134,7 @@ export function getLabelPriority(lbl) {
   if (SECONDARY_CITY_IDS.has(id)) return 48;
   if (MINOR_LABEL_IDS.has(id)) return 34;
   if (lbl.type === 'city') return 48;
+  if (lbl.type === 'village') return 36;
   if (lbl.type === 'water') return 34;
   return 50;
 }
@@ -738,7 +740,7 @@ export async function exportMapToPNG({
       ctx.fillText(line, x, y);
     };
 
-    const baseStrokeW = (label.type === 'city' || isPeakTri) ? 3.2 : 3.6;
+    const baseStrokeW = (label.type === 'city' || label.type === 'village' || isPeakTri) ? 3.2 : 3.6;
 
     if (hasDot) {
       const textX = px - (dotR + gap / 2);

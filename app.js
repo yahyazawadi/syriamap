@@ -120,7 +120,7 @@ const PERSISTED_KEYS = [
   'savedShapes'
 ];
 
-const VALID_LABEL_TYPES = new Set(['country', 'region', 'water', 'city', 'peak', 'custom']);
+const VALID_LABEL_TYPES = new Set(['country', 'region', 'water', 'city', 'village', 'peak', 'custom']);
 const VALID_LABEL_WEIGHTS = new Set(LABEL_WEIGHT_OPTIONS.map((w) => w.value));
 
 function cloneDefaultLabelStyles() {
