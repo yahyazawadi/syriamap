@@ -76,6 +76,8 @@ const PERSISTED_KEYS = [
   'overlays',
   // Labels
   'labels',
+  'showCityDots',
+
   // Export modal
   'exportScale',
   'exportIncludeCredit',
@@ -124,6 +126,7 @@ const state = {
   bearing: 0,
   pitch: 0,
   labels: INITIAL_LABELS.map((l) => ({ ...l })),
+  showCityDots: true,
   selectedLabelId: null,
   interactionMode: null, // null | 'add-label' | 'draw-line' | 'draw-zone'
   draftCoords: [],
@@ -689,6 +692,7 @@ function loadSettings() {
   if (Array.isArray(data.labels)) {
     state.labels = mergeLabels(data.labels);
   }
+  state.showCityDots = typeof data.showCityDots === 'boolean' ? data.showCityDots : true;
 
   // Export modal
   if (data.exportScale === 1 || data.exportScale === 2 || data.exportScale === 3) {
@@ -822,6 +826,10 @@ function applySettingsToUI() {
   const zonePct = Math.round(state.zoneOpacity * 100);
   if (el('draw-zone-opacity')) el('draw-zone-opacity').value = String(zonePct);
   if (el('draw-zone-opacity-val')) el('draw-zone-opacity-val').textContent = `${zonePct}%`;
+
+  // Labels
+  if (el('toggle-city-dots')) el('toggle-city-dots').checked = state.showCityDots;
+  el('label-layer')?.classList.toggle('hide-city-dots', !state.showCityDots);
 
   // Export modal
   el('scale-options')?.querySelectorAll('button').forEach((btn) => {
@@ -1366,6 +1374,13 @@ function initControls() {
     renderLabelList();
     saveSettings();
     showToast('Hidden all labels.');
+  });
+
+  el('toggle-city-dots').addEventListener('change', (e) => {
+    state.showCityDots = e.target.checked;
+    el('label-layer').classList.toggle('hide-city-dots', !state.showCityDots);
+    renderLabels();
+    saveSettings();
   });
 
   el('edit-label-text').addEventListener('input', (e) => {

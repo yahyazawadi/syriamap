@@ -576,7 +576,7 @@ export async function exportMapToPNG({
     let metrics0 = null;
     let triSize = 0;
 
-    if (label.type === 'city') {
+    if (label.type === 'city' && state.showCityDots !== false) {
       dotR = 2.6 * scale;
       gap = 4 * scale;
       metrics0 = ctx.measureText(lines[0]);
@@ -587,6 +587,14 @@ export async function exportMapToPNG({
         right: px + totalW / 2,
         top: py - boxH / 2,
         bottom: py + boxH / 2
+      };
+    } else if (label.type === 'city') {
+      metrics0 = ctx.measureText(lines[0]);
+      box = {
+        left: px - metrics0.width / 2,
+        right: px + metrics0.width / 2,
+        top: py - lineHeight / 2,
+        bottom: py + lineHeight / 2
       };
     } else if (label.type === 'peak') {
       triSize = 4 * scale;
@@ -616,24 +624,32 @@ export async function exportMapToPNG({
     acceptedBoxes.push(box);
 
     if (label.type === 'city') {
-      const totalW = metrics0.width + dotR * 2 + gap;
-      const textX = px - (dotR + gap / 2);
-      const dotX = px + totalW / 2 - dotR;
+      if (state.showCityDots !== false) {
+        const totalW = metrics0.width + dotR * 2 + gap;
+        const textX = px - (dotR + gap / 2);
+        const dotX = px + totalW / 2 - dotR;
 
-      ctx.strokeStyle = palette.haloColor;
-      ctx.lineWidth = Math.max(2.6, 3.2 * scale);
-      ctx.strokeText(lines[0], textX, py);
-      ctx.fillStyle = color;
-      ctx.fillText(lines[0], textX, py);
+        ctx.strokeStyle = palette.haloColor;
+        ctx.lineWidth = Math.max(2.6, 3.2 * scale);
+        ctx.strokeText(lines[0], textX, py);
+        ctx.fillStyle = color;
+        ctx.fillText(lines[0], textX, py);
 
-      ctx.beginPath();
-      ctx.arc(dotX, py, dotR + 0.8 * scale, 0, Math.PI * 2);
-      ctx.fillStyle = palette.haloColor;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(dotX, py, dotR, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
+        ctx.beginPath();
+        ctx.arc(dotX, py, dotR + 0.8 * scale, 0, Math.PI * 2);
+        ctx.fillStyle = palette.haloColor;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(dotX, py, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = palette.haloColor;
+        ctx.lineWidth = Math.max(2.6, 3.2 * scale);
+        ctx.strokeText(lines[0], px, py);
+        ctx.fillStyle = color;
+        ctx.fillText(lines[0], px, py);
+      }
     } else if (label.type === 'peak') {
       const startY = py - totalH / 2 + lineHeight / 2;
 

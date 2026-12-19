@@ -1171,6 +1171,14 @@ select:disabled {
   box-shadow: 0 0 0 1px rgba(244, 236, 218, 0.9);
 }
 
+.label-layer.hide-city-dots .city-dot {
+  display: none;
+}
+
+.label-layer.hide-city-dots .map-label-node[data-type="city"] {
+  gap: 0;
+}
+
 .map-label-node[data-type="peak"] {
   display: inline-flex;
   flex-direction: column;
