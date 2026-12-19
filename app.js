@@ -1337,6 +1337,28 @@ function initControls() {
     showToast('Updated labels to match the selected region.');
   });
 
+  el('show-all-labels-btn').addEventListener('click', () => {
+    state.labels.forEach((lbl) => {
+      lbl.visible = true;
+    });
+    renderLabels();
+    renderLabelList();
+    saveSettings();
+    showToast('Showing all labels.');
+  });
+
+  el('hide-all-labels-btn').addEventListener('click', () => {
+    state.labels.forEach((lbl) => {
+      lbl.visible = false;
+    });
+    state.selectedLabelId = null;
+    syncLabelEditor();
+    renderLabels();
+    renderLabelList();
+    saveSettings();
+    showToast('Hidden all labels.');
+  });
+
   el('edit-label-text').addEventListener('input', (e) => {
     const lbl = getSelectedLabel();
     if (!lbl) return;
