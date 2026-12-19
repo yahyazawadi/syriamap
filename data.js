@@ -883,18 +883,80 @@ export const INITIAL_LABELS = [
   { id: 't-mukalla', text: 'المكلا', lng: 49.124, lat: 14.542, type: 'city', size: 10, visible: true },
   { id: 't-marib', text: 'مأرب', lng: 45.325, lat: 15.462, type: 'city', size: 10, visible: true },
 
-  // Rest of Arab World (Capitals & Major Hubs)
+  // Rest of Arab World (Capitals & Major Cities)
+  // Egypt (Upper Egypt & Red Sea)
+  { id: 't-aswan', text: 'أسوان', lng: 32.899, lat: 24.089, type: 'city', size: 11, visible: true },
+  { id: 't-luxor', text: 'الأقصر', lng: 32.640, lat: 25.687, type: 'city', size: 11, visible: true },
+  { id: 't-asyut', text: 'أسيوط', lng: 31.184, lat: 27.181, type: 'city', size: 10, visible: true },
+  { id: 't-minya', text: 'المنيا', lng: 30.750, lat: 28.087, type: 'city', size: 10, visible: true },
+  { id: 't-hurghada', text: 'الغردقة', lng: 33.812, lat: 27.258, type: 'city', size: 10, visible: true },
+  { id: 't-matrouh', text: 'مرسى مطروح', lng: 27.237, lat: 31.354, type: 'city', size: 10, visible: true },
+  { id: 't-tanta', text: 'طنطا', lng: 31.000, lat: 30.787, type: 'city', size: 10, visible: true },
+
+  // Sudan
   { id: 't-khartoum', text: 'الخرطوم', lng: 32.560, lat: 15.501, type: 'city', size: 13, visible: true },
+  { id: 't-omdurman', text: 'أم درمان', lng: 32.478, lat: 15.645, type: 'city', size: 10, visible: true },
   { id: 't-portsudan', text: 'بورتسودان', lng: 37.216, lat: 19.617, type: 'city', size: 10, visible: true },
+  { id: 't-wad-madani', text: 'ود مدني', lng: 33.519, lat: 14.401, type: 'city', size: 10, visible: true },
+  { id: 't-kassala', text: 'كسلا', lng: 36.400, lat: 15.451, type: 'city', size: 10, visible: true },
+  { id: 't-el-obeid', text: 'الأبيض', lng: 30.217, lat: 13.184, type: 'city', size: 10, visible: true },
+  { id: 't-nyala', text: 'نيالا', lng: 24.881, lat: 12.049, type: 'city', size: 10, visible: true },
+  { id: 't-el-fasher', text: 'الفاشر', lng: 25.349, lat: 13.628, type: 'city', size: 10, visible: true },
+  { id: 't-atbara', text: 'عطبرة', lng: 33.979, lat: 17.702, type: 'city', size: 10, visible: true },
+
+  // Libya
   { id: 't-tripoli-ly', text: 'طرابلس', lng: 13.191, lat: 32.887, type: 'city', size: 13, visible: true },
   { id: 't-benghazi', text: 'بنغازي', lng: 20.068, lat: 32.119, type: 'city', size: 11, visible: true },
+  { id: 't-misrata', text: 'مصراتة', lng: 15.093, lat: 32.375, type: 'city', size: 10, visible: true },
+  { id: 't-sirte', text: 'سرت', lng: 16.589, lat: 31.209, type: 'city', size: 10, visible: true },
+  { id: 't-derna', text: 'درنة', lng: 22.637, lat: 32.765, type: 'city', size: 10, visible: true },
+  { id: 't-tobruk', text: 'طبرق', lng: 23.976, lat: 32.084, type: 'city', size: 10, visible: true },
+  { id: 't-sabha', text: 'سبها', lng: 14.428, lat: 27.038, type: 'city', size: 10, visible: true },
+  { id: 't-kufra', text: 'الكفرة', lng: 23.310, lat: 24.197, type: 'city', size: 10, visible: true },
+
+  // Tunisia
   { id: 't-tunis', text: 'تونس', lng: 10.182, lat: 36.807, type: 'city', size: 13, visible: true },
+  { id: 't-sfax', text: 'صفاقس', lng: 10.760, lat: 34.741, type: 'city', size: 10, visible: true },
+  { id: 't-sousse', text: 'سوسة', lng: 10.637, lat: 35.826, type: 'city', size: 10, visible: true },
+  { id: 't-bizerte', text: 'بنزرت', lng: 9.874, lat: 37.274, type: 'city', size: 10, visible: true },
+  { id: 't-gabes', text: 'قابس', lng: 10.098, lat: 33.881, type: 'city', size: 10, visible: true },
+  { id: 't-kairouan', text: 'القيروان', lng: 10.096, lat: 35.678, type: 'city', size: 10, visible: true },
+
+  // Algeria
   { id: 't-algiers', text: 'الجزائر', lng: 3.059, lat: 36.754, type: 'city', size: 13, visible: true },
+  { id: 't-oran', text: 'وهران', lng: -0.634, lat: 35.697, type: 'city', size: 11, visible: true },
+  { id: 't-constantine', text: 'قسنطينة', lng: 6.615, lat: 36.365, type: 'city', size: 11, visible: true },
+  { id: 't-annaba', text: 'عنابة', lng: 7.756, lat: 36.900, type: 'city', size: 10, visible: true },
+  { id: 't-setif', text: 'سطيف', lng: 5.414, lat: 36.191, type: 'city', size: 10, visible: true },
+  { id: 't-batna', text: 'باتنة', lng: 6.174, lat: 35.556, type: 'city', size: 10, visible: true },
+  { id: 't-ouargla', text: 'ورقلة', lng: 5.325, lat: 31.949, type: 'city', size: 10, visible: true },
+  { id: 't-bechar', text: 'بشار', lng: -2.217, lat: 31.617, type: 'city', size: 10, visible: true },
+  { id: 't-tamanrasset', text: 'تمنراست', lng: 5.523, lat: 22.785, type: 'city', size: 10, visible: true },
+  { id: 't-ghardaia', text: 'غرداية', lng: 3.673, lat: 32.491, type: 'city', size: 10, visible: true },
+
+  // Morocco
   { id: 't-rabat', text: 'الرباط', lng: -6.849, lat: 34.021, type: 'city', size: 13, visible: true },
   { id: 't-casablanca', text: 'الدار البيضاء', lng: -7.589, lat: 33.573, type: 'city', size: 11, visible: true },
+  { id: 't-marrakesh', text: 'مراكش', lng: -7.981, lat: 31.629, type: 'city', size: 11, visible: true },
+  { id: 't-fes', text: 'فاس', lng: -5.000, lat: 34.018, type: 'city', size: 10, visible: true },
+  { id: 't-tangier', text: 'طنجة', lng: -5.834, lat: 35.759, type: 'city', size: 10, visible: true },
+  { id: 't-agadir', text: 'أكادير', lng: -9.598, lat: 30.428, type: 'city', size: 10, visible: true },
+  { id: 't-oujda', text: 'وجدة', lng: -1.909, lat: 34.681, type: 'city', size: 10, visible: true },
+  { id: 't-meknes', text: 'مكناس', lng: -5.541, lat: 33.894, type: 'city', size: 10, visible: true },
+  { id: 't-laayoune', text: 'العيون', lng: -13.199, lat: 27.125, type: 'city', size: 10, visible: true },
+
+  // Mauritania
   { id: 't-nouakchott', text: 'نواكشوط', lng: -15.958, lat: 18.074, type: 'city', size: 12, visible: true },
+  { id: 't-nouadhibou', text: 'نواذيبو', lng: -17.035, lat: 20.931, type: 'city', size: 10, visible: true },
+  { id: 't-atar', text: 'أطار', lng: -13.049, lat: 20.517, type: 'city', size: 10, visible: true },
+
+  // Somalia, Djibouti & Comoros
   { id: 't-mogadishu', text: 'مقديشو', lng: 45.318, lat: 2.047, type: 'city', size: 12, visible: true },
-  { id: 't-djibouti-city', text: 'جيبوتي', lng: 43.146, lat: 11.572, type: 'city', size: 11, visible: true }
+  { id: 't-hargeisa', text: 'هرجيسا', lng: 44.065, lat: 9.560, type: 'city', size: 10, visible: true },
+  { id: 't-bosaso', text: 'بوصاصو', lng: 49.182, lat: 11.284, type: 'city', size: 10, visible: true },
+  { id: 't-kismayo', text: 'كيسمايو', lng: 42.545, lat: -0.358, type: 'city', size: 10, visible: true },
+  { id: 't-djibouti-city', text: 'جيبوتي', lng: 43.146, lat: 11.572, type: 'city', size: 11, visible: true },
+  { id: 't-moroni', text: 'موروني', lng: 43.255, lat: -11.717, type: 'city', size: 10, visible: true }
 ];
 
 export const REGION_LABEL_SETS = {
@@ -968,19 +1030,27 @@ export const REGION_LABEL_SETS = {
     'w-med', 'w-redsea', 'w-blacksea', 'w-persian-gulf', 'w-gulf-oman', 'w-arabian-sea', 'w-gulf-aden', 'w-caspian',
     'w-euphrates', 'w-tigris', 'w-nile',
     't-damascus', 't-aleppo', 't-beirut', 't-amman', 't-jerusalem', 't-baghdad', 't-basra', 't-mosul',
-    't-ankara', 't-cairo', 't-alexandria',
+    't-ankara', 't-cairo', 't-alexandria', 't-aswan', 't-luxor', 't-hurghada',
     't-tehran', 't-isfahan', 't-shiraz', 't-tabriz', 't-mashhad', 't-ahvaz', 't-bandar-abbas',
     't-riyadh', 't-jeddah', 't-mecca', 't-medina', 't-dammam', 't-kuwait-city', 't-manama', 't-doha',
-    't-abu-dhabi', 't-dubai', 't-muscat', 't-salalah', 't-sanaa', 't-aden', 't-khartoum'
+    't-abu-dhabi', 't-dubai', 't-muscat', 't-salalah', 't-sanaa', 't-aden', 't-khartoum', 't-portsudan'
   ],
   'arab-world': [
     'c-syria-full', 'c-lebanon', 'c-jordan', 'c-palestine', 'c-iraq', 'c-turkey', 'c-egypt', 'c-cyprus',
     'c-saudi', 'c-kuwait', 'c-iran', 'c-uae', 'c-qatar', 'c-bahrain', 'c-oman', 'c-yemen',
     'c-sudan', 'c-libya', 'c-tunisia', 'c-algeria', 'c-morocco', 'c-mauritania', 'c-somalia', 'c-djibouti', 'c-comoros',
     'w-med', 'w-redsea', 'w-persian-gulf', 'w-gulf-oman', 'w-arabian-sea', 'w-gulf-aden', 'w-caspian',
-    't-damascus', 't-beirut', 't-amman', 't-jerusalem', 't-baghdad', 't-cairo', 't-tehran',
-    't-riyadh', 't-kuwait-city', 't-manama', 't-doha', 't-abu-dhabi', 't-dubai', 't-muscat', 't-sanaa',
-    't-khartoum', 't-tripoli-ly', 't-tunis', 't-algiers', 't-rabat', 't-nouakchott', 't-mogadishu', 't-djibouti-city'
+    't-damascus', 't-aleppo', 't-beirut', 't-amman', 't-jerusalem', 't-baghdad', 't-basra', 't-mosul',
+    't-cairo', 't-alexandria', 't-aswan', 't-luxor', 't-asyut', 't-minya', 't-hurghada', 't-matrouh', 't-tanta',
+    't-tehran', 't-riyadh', 't-jeddah', 't-mecca', 't-medina', 't-dammam', 't-kuwait-city', 't-manama', 't-doha',
+    't-abu-dhabi', 't-dubai', 't-muscat', 't-salalah', 't-sanaa', 't-aden',
+    't-khartoum', 't-omdurman', 't-portsudan', 't-wad-madani', 't-kassala', 't-el-obeid', 't-nyala', 't-el-fasher', 't-atbara',
+    't-tripoli-ly', 't-benghazi', 't-misrata', 't-sirte', 't-derna', 't-tobruk', 't-sabha', 't-kufra',
+    't-tunis', 't-sfax', 't-sousse', 't-bizerte', 't-gabes', 't-kairouan',
+    't-algiers', 't-oran', 't-constantine', 't-annaba', 't-setif', 't-batna', 't-ouargla', 't-bechar', 't-tamanrasset', 't-ghardaia',
+    't-rabat', 't-casablanca', 't-marrakesh', 't-fes', 't-tangier', 't-agadir', 't-oujda', 't-meknes', 't-laayoune',
+    't-nouakchott', 't-nouadhibou', 't-atar',
+    't-mogadishu', 't-hargeisa', 't-bosaso', 't-kismayo', 't-djibouti-city', 't-moroni'
   ]
 };
 
