@@ -43,7 +43,7 @@ import {
   resolveLabelStyle,
   boxesOverlap,
   hexToRgba
-} from './utils.js?v=28';
+} from './utils.js?v=34';
 
 const STORAGE_KEY = 'levant_map_studio_state_v1';
 const STORAGE_VERSION = 1;
@@ -185,7 +185,6 @@ const state = {
   scaleBarColor: null,
   exportScale: 2,
   exportFormat: 'png',
-  exportIncludeCredit: true,
   exportDownloadTxt: false,
   exportCustomFilename: '',
   center: null, // [lng, lat]
@@ -2091,10 +2090,6 @@ function initControls() {
     });
   });
 
-  el('export-include-credit')?.addEventListener('change', (e) => {
-    state.exportIncludeCredit = e.target.checked;
-  });
-
   el('export-download-txt')?.addEventListener('change', (e) => {
     state.exportDownloadTxt = e.target.checked;
   });
@@ -3630,7 +3625,6 @@ function openExportModal() {
       b.setAttribute('aria-pressed', b.dataset.format === state.exportFormat ? 'true' : 'false');
     });
   }
-  if (el('export-include-credit')) el('export-include-credit').checked = state.exportIncludeCredit !== false;
   if (el('export-download-txt')) el('export-download-txt').checked = Boolean(state.exportDownloadTxt);
   const fnInput = el('export-filename-input');
   if (fnInput) {
@@ -3717,7 +3711,6 @@ function updateExportSizePreview() {
 async function runExport() {
   const btn = el('export-confirm-btn');
   const isPdf = state.exportFormat === 'pdf';
-  const showCreditLine = state.exportIncludeCredit !== false;
   const rawName = el('export-filename-input')?.value ?? state.exportCustomFilename;
   const baseName = sanitizeExportBaseName(rawName);
   btn.disabled = true;
@@ -3729,7 +3722,7 @@ async function runExport() {
         state,
         palette: getPalette(),
         scale: state.exportScale,
-        showCreditLine,
+        showCreditLine: false,
         filename: `${baseName}.pdf`
       })
       : await exportMapToPNG({
@@ -3737,7 +3730,7 @@ async function runExport() {
         state,
         palette: getPalette(),
         scale: state.exportScale,
-        showCreditLine,
+        showCreditLine: false,
         filename: `${baseName}.png`
       });
 

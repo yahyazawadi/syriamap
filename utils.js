@@ -1075,9 +1075,6 @@ async function renderMapToCanvas({
   }
 
   const attribution = buildExportAttribution({ map, state, palette });
-  if (showCreditLine) {
-    drawCreditStrip(ctx, outW, outH, scale, palette, attribution.creditLine);
-  }
 
   return { canvas, width: outW, height: outH, attribution };
 }
