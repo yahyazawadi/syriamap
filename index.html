@@ -29,7 +29,7 @@
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
 
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=31" />
 </head>
 
 <body>
@@ -71,7 +71,7 @@
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
-          <span>Export PNG</span>
+          <span>Export</span>
         </button>
       </div>
     </header>
@@ -126,6 +126,65 @@
                 <span>Subtle atlas fold creases</span>
                 <input id="toggle-folds" type="checkbox" />
               </label>
+            </div>
+
+            <div class="panel-section">
+              <details class="resources-toggle">
+                <summary class="resources-summary">
+                  <span>Data Sources &amp; Attribution</span>
+                  <svg class="resources-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                    aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </summary>
+                <div class="resources-body">
+                  <div class="resource-item">
+                    <strong>Base map vector tiles (all 4 styles)</strong>
+                    <span>OpenStreetMap (ODbL) &amp; Natural Earth via OpenFreeMap</span>
+                    <a href="https://www.openstreetmap.org/#map=7/33.55/36.20" target="_blank" rel="noopener noreferrer">Interactive map (OpenStreetMap)</a>
+                    <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">https://openfreemap.org/</a>
+                    <span class="resource-url">TileJSON: https://tiles.openfreemap.org/planet</span>
+                  </div>
+                  <div class="resource-item">
+                    <strong>Terrain / Hillshade DEM (default on: Soft Parchment Relief, Natural Satellite Atlas)</strong>
+                    <span>AWS Open Data / Mapzen Terrarium</span>
+                    <a href="https://tangrams.github.io/heightmapper/#7/33.55/36.20" target="_blank" rel="noopener noreferrer">Interactive terrain (Tangram Heightmapper)</a>
+                    <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener noreferrer">https://registry.opendata.aws/terrain-tiles/</a>
+                    <span class="resource-url">Tiles: https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png</span>
+                  </div>
+                  <div class="resource-item">
+                    <strong>Satellite imagery (Natural Satellite Atlas only)</strong>
+                    <span>Esri World Imagery &mdash; Esri, Maxar, Earthstar Geographics</span>
+                    <a href="https://www.arcgis.com/apps/mapviewer/index.html?basemapUrl=https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer&center=36.20,33.55&level=7" target="_blank" rel="noopener noreferrer">Interactive map (ArcGIS Map Viewer)</a>
+                    <a href="https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f5a7f08febac2a9" target="_blank" rel="noopener noreferrer">Official ArcGIS item page</a>
+                    <span class="resource-url">Tiles: https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}</span>
+                  </div>
+                  <div class="resource-item">
+                    <strong>Golan Heights &amp; UNDOF lines</strong>
+                    <span>
+                      1923 line (OSM ODbL):
+                      <a href="https://www.openstreetmap.org/relation/16143349" target="_blank" rel="noopener noreferrer">https://www.openstreetmap.org/relation/16143349</a>
+                    </span>
+                    <span>
+                      1974 Alpha/Bravo &amp; UNDOF zone (Public Domain):
+                      <a href="https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-boundary-lines/" target="_blank" rel="noopener noreferrer">10m Boundary Lines</a>
+                      &middot;
+                      <a href="https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-breakaway-disputed-areas/" target="_blank" rel="noopener noreferrer">10m Disputed Areas</a>
+                    </span>
+                  </div>
+                  <div class="resource-item">
+                    <strong>Regional inset locator map</strong>
+                    <span>Natural Earth 50m country polygons (Public Domain)</span>
+                    <a href="https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_admin_0_countries.geojson" target="_blank" rel="noopener noreferrer">Interactive GeoJSON map (GitHub)</a>
+                    <a href="https://www.naturalearthdata.com/downloads/50m-cultural-vectors/" target="_blank" rel="noopener noreferrer">Official 50m dataset page</a>
+                  </div>
+                  <div class="resource-item">
+                    <strong>Arabic place labels (INITIAL_LABELS)</strong>
+                    <span>Curated coordinates aligned with OpenStreetMap &amp; Natural Earth (not live-fetched from OpenFreeMap)</span>
+                  </div>
+                </div>
+              </details>
             </div>
           </section>
 
@@ -673,17 +732,38 @@
     </div>
   </div>
 
-  <!-- Export PNG Modal -->
+  <!-- Export Modal -->
   <div id="export-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true"
     aria-labelledby="export-modal-title">
-    <div class="modal-card">
-      <h2 id="export-modal-title" class="modal-title">Export High-Res PNG</h2>
+    <div class="modal-card modal-card-wide">
+      <h2 id="export-modal-title" class="modal-title">Export Map</h2>
       <p class="modal-desc">
-        Exports the current framed view with terrain shading, borders, paper texture, Arabic labels, inset locator,
-        compass rose, and scale bar composited into one crisp image.
+        Exports the current framed view as a flattened image (PNG) or a 2-page PDF with the map on Page 1 and clickable
+        data source links on Page 2.
       </p>
 
-      <div class="field-label" style="margin-bottom: 6px;">Resolution multiplier</div>
+      <div class="field" style="margin-bottom: 12px;">
+        <label class="field-label" for="export-filename-input">File name</label>
+        <div class="filename-input-group">
+          <input id="export-filename-input" class="filename-input" type="text" spellcheck="false" autocomplete="off"
+            aria-describedby="export-filename-ext" />
+          <span id="export-filename-ext" class="filename-ext" aria-hidden="true">.png</span>
+        </div>
+      </div>
+
+      <div class="field-label" style="margin-bottom: 6px;">Format</div>
+      <div id="format-options" class="scale-grid format-grid" role="group" aria-label="Export format">
+        <button class="scale-option" type="button" data-format="png" aria-pressed="true">
+          <strong>PNG</strong>
+          <span>Image file</span>
+        </button>
+        <button class="scale-option" type="button" data-format="pdf" aria-pressed="false">
+          <strong>PDF</strong>
+          <span>Map + clickable sources page</span>
+        </button>
+      </div>
+
+      <div class="field-label" style="margin-top: 12px; margin-bottom: 6px;">Resolution multiplier</div>
       <div id="scale-options" class="scale-grid" role="group" aria-label="Export resolution">
         <button class="scale-option" type="button" data-scale="1" aria-pressed="false">
           <strong>1x</strong>
@@ -691,7 +771,7 @@
         </button>
         <button class="scale-option" type="button" data-scale="2" aria-pressed="true">
           <strong>2x</strong>
-          <span>Social & slides</span>
+          <span>Social &amp; slides</span>
         </button>
         <button class="scale-option" type="button" data-scale="3" aria-pressed="false">
           <strong>3x</strong>
@@ -700,6 +780,27 @@
       </div>
 
       <div id="export-size-preview" style="font-size: 11.5px; color: var(--ink-muted); margin-top: 4px;"></div>
+
+      <div class="export-options">
+        <label class="toggle-row" for="export-include-credit">
+          <span>Stamp short credit line on map image</span>
+          <input id="export-include-credit" type="checkbox" checked />
+        </label>
+        <label class="toggle-row" for="export-download-txt">
+          <span>Also download matching <code>.txt</code> sources receipt</span>
+          <input id="export-download-txt" type="checkbox" />
+        </label>
+      </div>
+
+      <div class="export-sources-box">
+        <div class="export-sources-header">
+          <span>Sources used in this image</span>
+          <div class="export-sources-actions">
+            <button id="copy-sources-btn" class="label-icon-btn" type="button">Copy</button>
+          </div>
+        </div>
+        <div id="export-sources-list" class="export-sources-list"></div>
+      </div>
 
       <div class="modal-actions">
         <button id="export-cancel-btn" class="btn" type="button">Cancel</button>
@@ -710,7 +811,7 @@
 
   <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=29"></script>
 </body>
 
 </html>
