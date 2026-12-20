@@ -43,7 +43,7 @@ import {
   resolveLabelStyle,
   boxesOverlap,
   hexToRgba
-} from './utils.js?v=34';
+} from './utils.js?v=35';
 
 const STORAGE_KEY = 'levant_map_studio_state_v1';
 const STORAGE_VERSION = 1;
@@ -185,6 +185,7 @@ const state = {
   scaleBarColor: null,
   exportScale: 2,
   exportFormat: 'png',
+  exportPdfSourcesPage: true,
   exportDownloadTxt: false,
   exportCustomFilename: '',
   center: null, // [lng, lat]
@@ -2090,6 +2091,11 @@ function initControls() {
     });
   });
 
+  el('export-pdf-sources')?.addEventListener('change', (e) => {
+    state.exportPdfSourcesPage = e.target.checked;
+    updateExportSizePreview();
+  });
+
   el('export-download-txt')?.addEventListener('change', (e) => {
     state.exportDownloadTxt = e.target.checked;
   });
@@ -3625,6 +3631,7 @@ function openExportModal() {
       b.setAttribute('aria-pressed', b.dataset.format === state.exportFormat ? 'true' : 'false');
     });
   }
+  if (el('export-pdf-sources')) el('export-pdf-sources').checked = state.exportPdfSourcesPage !== false;
   if (el('export-download-txt')) el('export-download-txt').checked = Boolean(state.exportDownloadTxt);
   const fnInput = el('export-filename-input');
   if (fnInput) {
@@ -3696,7 +3703,12 @@ function updateExportSizePreview() {
   const w = Math.round(map.getCanvas().clientWidth * state.exportScale);
   const h = Math.round(map.getCanvas().clientHeight * state.exportScale);
   const isPdf = state.exportFormat === 'pdf';
-  const fmt = isPdf ? 'PDF (2 pages: map + clickable sources)' : 'PNG';
+  const includeSourcesPage = state.exportPdfSourcesPage !== false;
+  const pdfSourcesRow = el('export-pdf-sources-row');
+  if (pdfSourcesRow) pdfSourcesRow.hidden = !isPdf;
+  const fmt = isPdf
+    ? (includeSourcesPage ? 'PDF (2 pages: map + clickable sources)' : 'PDF (1 page: map only)')
+    : 'PNG';
   el('export-size-preview').textContent = `Output dimensions: ${w} x ${h} px ${fmt}`;
   const extEl = el('export-filename-ext');
   if (extEl) {
@@ -3723,6 +3735,7 @@ async function runExport() {
         palette: getPalette(),
         scale: state.exportScale,
         showCreditLine: false,
+        includeSourcesPage: state.exportPdfSourcesPage !== false,
         filename: `${baseName}.pdf`
       })
       : await exportMapToPNG({

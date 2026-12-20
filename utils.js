@@ -1127,7 +1127,7 @@ function dataUrlToUint8Array(dataUrl) {
   return out;
 }
 
-function buildSimplePdfBlob({ jpegBytes, imgW, imgH, attribution }) {
+function buildSimplePdfBlob({ jpegBytes, imgW, imgH, attribution, includeSourcesPage = true }) {
   const enc = new TextEncoder();
   const chunks = [];
   const offsets = [0]; // object 0 is unused
@@ -1303,40 +1303,58 @@ function buildSimplePdfBlob({ jpegBytes, imgW, imgH, attribution }) {
   const annotIds = linkAnnots.map((_, i) => firstAnnotId + i);
 
   addObj(1, '<< /Type /Catalog /Pages 2 0 R >>');
-  addObj(2, '<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>');
 
-  addObj(
-    3,
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p1W} ${p1H}] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>`
-  );
-  const p1Content = `q ${p1W} 0 0 ${p1H} 0 0 cm /Im1 Do Q`;
-  addObj(4, `<< /Length ${p1Content.length} >>\nstream\n${p1Content}\nendstream`);
-
-  offsets[5] = pos;
-  pushStr(
-    `5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
-  );
-  pushBytes(jpegBytes);
-  pushStr('\nendstream\nendobj\n');
-
-  const annotsRef = annotIds.length ? `/Annots [${annotIds.map((id) => `${id} 0 R`).join(' ')}]` : '';
-  addObj(
-    6,
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p2W} ${p2H}] /Resources << /Font << /F1 8 0 R /F2 9 0 R /F3 10 0 R >> >> /Contents 7 0 R ${annotsRef} >>`
-  );
-  addObj(7, `<< /Length ${p2ContentStr.length} >>\nstream\n${p2ContentStr}\nendstream`);
-  addObj(8, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
-  addObj(9, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
-  addObj(10, '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>');
-
-  linkAnnots.forEach((annot, i) => {
-    const id = firstAnnotId + i;
-    const [x1, y1, x2, y2] = annot.rect;
+  if (!includeSourcesPage) {
+    addObj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
     addObj(
-      id,
-      `<< /Type /Annot /Subtype /Link /Rect [${x1} ${y1} ${x2} ${y2}] /Border [0 0 0] /A << /S /URI /URI (${pdfEscape(annot.url)}) >> >>`
+      3,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p1W} ${p1H}] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>`
     );
-  });
+    const p1Content = `q ${p1W} 0 0 ${p1H} 0 0 cm /Im1 Do Q`;
+    addObj(4, `<< /Length ${p1Content.length} >>\nstream\n${p1Content}\nendstream`);
+
+    offsets[5] = pos;
+    pushStr(
+      `5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
+    );
+    pushBytes(jpegBytes);
+    pushStr('\nendstream\nendobj\n');
+  } else {
+    addObj(2, '<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>');
+
+    addObj(
+      3,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p1W} ${p1H}] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>`
+    );
+    const p1Content = `q ${p1W} 0 0 ${p1H} 0 0 cm /Im1 Do Q`;
+    addObj(4, `<< /Length ${p1Content.length} >>\nstream\n${p1Content}\nendstream`);
+
+    offsets[5] = pos;
+    pushStr(
+      `5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
+    );
+    pushBytes(jpegBytes);
+    pushStr('\nendstream\nendobj\n');
+
+    const annotsRef = annotIds.length ? `/Annots [${annotIds.map((id) => `${id} 0 R`).join(' ')}]` : '';
+    addObj(
+      6,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p2W} ${p2H}] /Resources << /Font << /F1 8 0 R /F2 9 0 R /F3 10 0 R >> >> /Contents 7 0 R ${annotsRef} >>`
+    );
+    addObj(7, `<< /Length ${p2ContentStr.length} >>\nstream\n${p2ContentStr}\nendstream`);
+    addObj(8, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+    addObj(9, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+    addObj(10, '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>');
+
+    linkAnnots.forEach((annot, i) => {
+      const id = firstAnnotId + i;
+      const [x1, y1, x2, y2] = annot.rect;
+      addObj(
+        id,
+        `<< /Type /Annot /Subtype /Link /Rect [${x1} ${y1} ${x2} ${y2}] /Border [0 0 0] /A << /S /URI /URI (${pdfEscape(annot.url)}) >> >>`
+      );
+    });
+  }
 
   const totalObjs = offsets.length;
   const xrefPos = pos;
@@ -1355,7 +1373,8 @@ export async function exportMapToPDF({
   state,
   palette,
   scale = 2,
-  showCreditLine = true,
+  showCreditLine = false,
+  includeSourcesPage = true,
   filename = 'levant-map.pdf'
 }) {
   const { canvas, width, height, attribution } = await renderMapToCanvas({
@@ -1368,7 +1387,7 @@ export async function exportMapToPDF({
 
   const jpegUrl = canvas.toDataURL('image/jpeg', 0.92);
   const jpegBytes = dataUrlToUint8Array(jpegUrl);
-  const blob = buildSimplePdfBlob({ jpegBytes, imgW: width, imgH: height, attribution });
+  const blob = buildSimplePdfBlob({ jpegBytes, imgW: width, imgH: height, attribution, includeSourcesPage });
 
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
