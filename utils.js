@@ -569,12 +569,238 @@ export function drawCompassRose(ctx, cx, cy, radius, color, bearingDeg = 0) {
   ctx.restore();
 }
 
-export async function exportMapToPNG({
+export function buildExportAttribution({ map, state, palette }) {
+  const center = map ? map.getCenter() : null;
+  const zoom = map ? map.getZoom() : null;
+  const osmZoom = Number.isFinite(zoom) ? Math.max(1, Math.min(18, Math.round(zoom))) : 7;
+  const terrZoom = Number.isFinite(zoom) ? Math.max(1, Math.min(15, Math.round(zoom))) : 7;
+  const osmViewUrl = center
+    ? `https://www.openstreetmap.org/#map=${osmZoom}/${center.lat.toFixed(4)}/${center.lng.toFixed(4)}`
+    : 'https://www.openstreetmap.org/';
+  const esriViewerUrl = center
+    ? `https://www.arcgis.com/apps/mapviewer/index.html?basemapUrl=https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer&center=${center.lng.toFixed(4)},${center.lat.toFixed(4)}&level=${osmZoom}`
+    : 'https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f5a7f08febac2a9';
+  const terrainViewerUrl = center
+    ? `https://tangrams.github.io/heightmapper/#${terrZoom}/${center.lat.toFixed(4)}/${center.lng.toFixed(4)}`
+    : 'https://tangrams.github.io/heightmapper/';
+
+  const sources = [];
+  const shortParts = ['OpenStreetMap contributors'];
+
+  sources.push({
+    title: 'Base Map Vector Tiles',
+    license: 'ODbL (OpenStreetMap) / OpenFreeMap',
+    detail: 'Interactive map zoomed to this exact view. Built from OpenStreetMap & Natural Earth via OpenFreeMap.',
+    urlLabel: 'Interactive map (this view)',
+    url: osmViewUrl,
+    secondaryLabel: 'Provider',
+    secondaryUrl: 'https://openfreemap.org/',
+    endpointLabel: 'TileJSON endpoint',
+    endpoint: 'https://tiles.openfreemap.org/planet'
+  });
+
+  if (palette?.useSatelliteUnderlay) {
+    sources.push({
+      title: 'Satellite Imagery Underlay',
+      license: 'Esri, Maxar, Earthstar Geographics',
+      detail: 'Esri World Imagery raster basemap (Natural Satellite Atlas style).',
+      urlLabel: 'Interactive map (this view)',
+      url: esriViewerUrl,
+      secondaryLabel: 'Official item page',
+      secondaryUrl: 'https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f5a7f08febac2a9',
+      endpointLabel: 'Tile endpoint',
+      endpoint: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+    });
+    shortParts.push('Esri World Imagery');
+  }
+
+  if (state?.showTerrain) {
+    sources.push({
+      title: 'Terrain / Hillshade DEM',
+      license: 'Open Data (AWS / Mapzen)',
+      detail: 'AWS Open Data Terrain Tiles (Mapzen Terrarium elevation encoding).',
+      urlLabel: 'Interactive terrain (this view)',
+      url: terrainViewerUrl,
+      secondaryLabel: 'Dataset page',
+      secondaryUrl: 'https://registry.opendata.aws/terrain-tiles/',
+      endpointLabel: 'Tile endpoint',
+      endpoint: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
+    });
+    shortParts.push('AWS/Mapzen Terrarium');
+  }
+
+  if (state?.disputedBorderStyle && state.disputedBorderStyle !== 'hidden') {
+    const inLevant = center && center.lng >= 34 && center.lng <= 42.5 && center.lat >= 31 && center.lat <= 37;
+    const disputedZoom = Math.max(9, osmZoom);
+    const disputedUrl = (inLevant && osmZoom < 9)
+      ? 'https://www.openstreetmap.org/#map=10/33.0500/35.7800'
+      : (center
+        ? `https://www.openstreetmap.org/#map=${disputedZoom}/${center.lat.toFixed(4)}/${center.lng.toFixed(4)}`
+        : 'https://www.openstreetmap.org/#map=10/33.0500/35.7800');
+    const disputedLabel = (inLevant && osmZoom < 9)
+      ? 'Interactive map (Golan border closeup)'
+      : 'Interactive map (zoomed border view)';
+    sources.push({
+      title: 'Disputed Borders Layer',
+      license: 'ODbL / OpenFreeMap',
+      detail: 'OpenFreeMap boundary source-layer (admin_level 2/4, disputed=1).',
+      urlLabel: disputedLabel,
+      url: disputedUrl,
+      endpointLabel: 'TileJSON endpoint',
+      endpoint: 'https://tiles.openfreemap.org/planet'
+    });
+  }
+
+  if (state?.showGolan1923) {
+    sources.push({
+      title: '1923 Western Golan Line',
+      license: 'ODbL (OpenStreetMap)',
+      detail: 'OpenStreetMap relation 16143349 (Douglas-Peucker 20m simplified).',
+      urlLabel: 'Interactive border relation',
+      url: 'https://www.openstreetmap.org/relation/16143349'
+    });
+  }
+
+  let addedNaturalEarth = false;
+  if (state?.showUndofZone) {
+    sources.push({
+      title: '1974 Ceasefire Lines & UNDOF Buffer Zone',
+      license: 'Public Domain (Natural Earth)',
+      detail: 'Natural Earth 10m vector boundaries (Alpha / Bravo / Area of Separation).',
+      urlLabel: 'Boundary lines dataset',
+      url: 'https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-boundary-lines/',
+      secondaryLabel: 'Disputed areas dataset',
+      secondaryUrl: 'https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-breakaway-disputed-areas/',
+      endpointLabel: 'Shapefile repo',
+      endpoint: 'https://github.com/nvkelso/natural-earth-vector/tree/master/10m_cultural'
+    });
+    shortParts.push('Natural Earth');
+    addedNaturalEarth = true;
+  }
+
+  if (state?.showInset) {
+    sources.push({
+      title: 'Regional Inset Locator Map',
+      license: 'Public Domain (Natural Earth)',
+      detail: 'Natural Earth 50m country polygons.',
+      urlLabel: 'Interactive GeoJSON map',
+      url: 'https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_admin_0_countries.geojson',
+      secondaryLabel: 'Official dataset',
+      secondaryUrl: 'https://www.naturalearthdata.com/downloads/50m-cultural-vectors/'
+    });
+    if (!addedNaturalEarth) {
+      shortParts.push('Natural Earth');
+      addedNaturalEarth = true;
+    }
+  }
+
+  const hasVisibleLabels = Array.isArray(state?.labels) && state.labels.some((l) => l.visible);
+  if (hasVisibleLabels) {
+    sources.push({
+      title: 'Place Labels',
+      license: 'Curated',
+      detail: 'Standard [lng, lat] coordinates aligned with OpenStreetMap & Natural Earth (not live-fetched from OpenFreeMap).'
+    });
+  }
+
+  if (Array.isArray(state?.overlays) && state.overlays.length > 0) {
+    const names = state.overlays.map((o) => o.name || 'Untitled').slice(0, 6).join(', ');
+    const suffix = state.overlays.length > 6 ? ` (+${state.overlays.length - 6} more)` : '';
+    sources.push({
+      title: `Custom Overlays (${state.overlays.length})`,
+      license: 'User-provided',
+      detail: `User-drawn or imported GeoJSON: ${names}${suffix}`
+    });
+  }
+
+  const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+  const meta = {
+    styleName: palette?.name || state?.paletteId || 'Unknown',
+    regionId: state?.regionId || 'custom',
+    aspectId: state?.aspectId || 'free',
+    centerText: center ? `${center.lng.toFixed(4)}, ${center.lat.toFixed(4)}` : 'n/a',
+    zoomText: Number.isFinite(zoom) ? zoom.toFixed(2) : 'n/a',
+    osmViewUrl,
+    timestamp
+  };
+
+  const creditLine = `Data: ${shortParts.join(' · ')}`;
+
+  const lines = [
+    'MAP DATA SOURCES & PROVENANCE',
+    '==============================',
+    `Style: ${meta.styleName}`,
+    `Region preset: ${meta.regionId}  |  Frame: ${meta.aspectId}`,
+    `Center (lng, lat): ${meta.centerText}  |  Zoom: ${meta.zoomText}`,
+    `Exported: ${meta.timestamp}`,
+    '',
+    'Sources rendered in this image:',
+    ''
+  ];
+
+  sources.forEach((s, i) => {
+    lines.push(`${i + 1}. ${s.title}${s.license ? ` [${s.license}]` : ''}`);
+    lines.push(`   ${s.detail}`);
+    if (s.url) lines.push(`   ${s.urlLabel || 'Link'}: ${s.url}`);
+    if (s.secondaryUrl) lines.push(`   ${s.secondaryLabel || 'Source'}: ${s.secondaryUrl}`);
+    if (s.endpoint) lines.push(`   ${s.endpointLabel || 'Endpoint'}: ${s.endpoint}`);
+    lines.push('');
+  });
+
+  return {
+    meta,
+    sources,
+    creditLine,
+    plainText: lines.join('\n').trim()
+  };
+}
+
+export function downloadTextFile(filename, content) {
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function drawCreditStrip(ctx, outW, outH, scale, palette, creditLine) {
+  if (!creditLine) return;
+  const fontSize = Math.max(8, Math.round(9 * scale));
+  ctx.save();
+  ctx.font = `500 ${fontSize}px "IBM Plex Sans", system-ui, sans-serif`;
+  const padX = Math.round(8 * scale);
+  const padY = Math.round(3.5 * scale);
+  const textW = ctx.measureText(creditLine).width;
+  const maxW = outW - Math.round(28 * scale);
+  const displayText = textW <= maxW ? creditLine : creditLine.slice(0, 120) + '...';
+  const boxW = Math.min(maxW, ctx.measureText(displayText).width + padX * 2);
+  const boxH = fontSize + padY * 2;
+  const x = Math.round((outW - boxW) / 2);
+  const y = outH - boxH - Math.round(12 * scale);
+
+  ctx.fillStyle = 'rgba(248, 244, 235, 0.84)';
+  ctx.fillRect(x, y, boxW, boxH);
+  ctx.strokeStyle = hexToRgba(palette?.frameColor || '#3A3228', 0.25);
+  ctx.lineWidth = Math.max(0.75, 0.75 * scale);
+  ctx.strokeRect(x, y, boxW, boxH);
+
+  ctx.fillStyle = palette?.frameColor || '#2E261E';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(displayText, x + boxW / 2, y + boxH / 2 + 0.5);
+  ctx.restore();
+}
+
+async function renderMapToCanvas({
   map,
   state,
   palette,
   scale = 2,
-  filename = 'levant-map.png'
+  showCreditLine = true
 }) {
   if (document.fonts && document.fonts.ready) {
     await document.fonts.ready;
@@ -848,7 +1074,30 @@ export async function exportMapToPNG({
     ctx.restore();
   }
 
-  // Download as PNG
+  const attribution = buildExportAttribution({ map, state, palette });
+  if (showCreditLine) {
+    drawCreditStrip(ctx, outW, outH, scale, palette, attribution.creditLine);
+  }
+
+  return { canvas, width: outW, height: outH, attribution };
+}
+
+export async function exportMapToPNG({
+  map,
+  state,
+  palette,
+  scale = 2,
+  showCreditLine = true,
+  filename = 'levant-map.png'
+}) {
+  const { canvas, width, height, attribution } = await renderMapToCanvas({
+    map,
+    state,
+    palette,
+    scale,
+    showCreditLine
+  });
+
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) throw new Error('Could not generate PNG image from canvas.');
 
@@ -861,6 +1110,278 @@ export async function exportMapToPNG({
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-  return { width: outW, height: outH, bytes: blob.size };
+  return { width, height, bytes: blob.size, attribution };
+}
+
+// Escape text for PDF Type1 Helvetica strings (ASCII-safe)
+function pdfEscape(str) {
+  return String(str || '')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
+}
+
+function dataUrlToUint8Array(dataUrl) {
+  const base64 = dataUrl.split(',')[1];
+  const bin = atob(base64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function buildSimplePdfBlob({ jpegBytes, imgW, imgH, attribution }) {
+  const enc = new TextEncoder();
+  const chunks = [];
+  const offsets = [0]; // object 0 is unused
+  let pos = 0;
+
+  const pushBytes = (arr) => {
+    chunks.push(arr);
+    pos += arr.length;
+  };
+  const pushStr = (s) => pushBytes(enc.encode(s));
+
+  pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+
+  const addObj = (id, bodyStr, binaryTail = null) => {
+    offsets[id] = pos;
+    pushStr(`${id} 0 obj\n${bodyStr}`);
+    if (binaryTail) {
+      pushBytes(binaryTail);
+    }
+    pushStr('\nendobj\n');
+  };
+
+  // Page 1: flattened map image sized to preserve exact aspect ratio (max side 842pt)
+  const maxSide = 842;
+  const imgRatio = imgW / imgH;
+  const p1W = imgRatio >= 1 ? maxSide : Math.round(maxSide * imgRatio);
+  const p1H = imgRatio >= 1 ? Math.round(maxSide / imgRatio) : maxSide;
+
+  // Page 2: A4 portrait Data Sources & Provenance sheet with clickable URI links
+  const p2W = 595;
+  const p2H = 842;
+  const marginX = 48;
+  let y = p2H - 56;
+
+  const streamLines = [];
+  const linkAnnots = [];
+
+  const drawText = (text, x, ty, size = 10, font = 'F1', color = '0.14 0.12 0.10') => {
+    streamLines.push(`${color} rg`);
+    streamLines.push(`BT /${font} ${size} Tf 1 0 0 1 ${x} ${ty} Tm (${pdfEscape(text)}) Tj ET`);
+  };
+
+  const wrapLine = (text, maxChars) => {
+    const words = String(text || '').split(/\s+/);
+    const out = [];
+    let cur = '';
+    for (const w of words) {
+      if (!cur) {
+        cur = w;
+      } else if (cur.length + 1 + w.length <= maxChars) {
+        cur += ' ' + w;
+      } else {
+        out.push(cur);
+        cur = w;
+      }
+    }
+    if (cur) out.push(cur);
+    return out;
+  };
+
+  // Header
+  drawText('MAP DATA SOURCES & PROVENANCE', marginX, y, 16, 'F2', '0.14 0.12 0.10');
+  y -= 18;
+  drawText('Verified open-data sources actually rendered in Page 1 of this document.', marginX, y, 9.5, 'F1', '0.36 0.33 0.29');
+  y -= 14;
+  streamLines.push('0.80 0.76 0.69 RG 0.8 w');
+  streamLines.push(`${marginX} ${y} m ${p2W - marginX} ${y} l S`);
+  y -= 20;
+
+  // Snapshot metadata box
+  const m = attribution.meta;
+  const metaRows = [
+    `Style: ${m.styleName}   |   Region preset: ${m.regionId}   |   Frame: ${m.aspectId}`,
+    `Center (lng, lat): ${m.centerText}   |   Zoom: ${m.zoomText}`,
+    `Exported: ${m.timestamp}`,
+    `Dimensions: ${imgW} x ${imgH} px (flattened raster map on Page 1)`
+  ];
+  streamLines.push('0.96 0.94 0.90 rg');
+  streamLines.push(`${marginX} ${y - 62} ${p2W - marginX * 2} 72 re f`);
+  streamLines.push('0.82 0.78 0.70 RG 0.6 w');
+  streamLines.push(`${marginX} ${y - 62} ${p2W - marginX * 2} 72 re S`);
+
+  let my = y - 8;
+  metaRows.forEach((row) => {
+    drawText(row, marginX + 12, my, 9, 'F1', '0.20 0.18 0.15');
+    my -= 15;
+  });
+  y -= 86;
+
+  drawText('ACTIVE DATA SOURCES', marginX, y, 10, 'F2', '0.36 0.33 0.29');
+  y -= 18;
+
+  const addLink = (url, tx, ty, approxWidth, height = 12) => {
+    linkAnnots.push({
+      url,
+      rect: [tx, ty - 2, Math.min(p2W - marginX, tx + approxWidth), ty + height - 2]
+    });
+  };
+
+  const drawClickableUrl = (label, url, x, ty) => {
+    const prefix = label ? `${label}: ` : '';
+    const maxChars = Math.max(20, 92 - prefix.length);
+    const urlDisp = url.length > maxChars ? url.slice(0, maxChars) + '...' : url;
+    const prefixW = prefix.length * 4.45;
+    if (prefix) {
+      drawText(prefix, x, ty, 8.3, 'F2', '0.32 0.29 0.25');
+    }
+    drawText(urlDisp, x + prefixW, ty, 8.3, 'F1', '0.66 0.37 0.13');
+    const linkW = Math.max(60, Math.round(urlDisp.length * 4.45));
+    streamLines.push('0.66 0.37 0.13 RG 0.45 w');
+    streamLines.push(`${x + prefixW} ${ty - 1.5} m ${Math.min(p2W - marginX, x + prefixW + linkW)} ${ty - 1.5} l S`);
+    addLink(url, x + prefixW, ty, linkW, 11);
+  };
+
+  attribution.sources.forEach((s, idx) => {
+    if (y < 64) return; // safety guard
+    const header = s.license ? `${idx + 1}. ${s.title}  [${s.license}]` : `${idx + 1}. ${s.title}`;
+    drawText(header, marginX, y, 9.8, 'F2', '0.14 0.12 0.10');
+    y -= 12.5;
+
+    const detailLines = wrapLine(s.detail, 92);
+    detailLines.forEach((dl) => {
+      drawText(dl, marginX + 12, y, 8.6, 'F1', '0.32 0.29 0.25');
+      y -= 11.5;
+    });
+
+    if (s.url) {
+      drawClickableUrl(s.urlLabel || 'Link', s.url, marginX + 12, y);
+      y -= 11.5;
+    }
+
+    if (s.secondaryUrl) {
+      drawClickableUrl(s.secondaryLabel || 'Source', s.secondaryUrl, marginX + 12, y);
+      y -= 11.5;
+    }
+
+    if (s.endpoint) {
+      const epDisp = `${s.endpointLabel || 'Endpoint'}: ${s.endpoint}`;
+      wrapLine(epDisp, 102).forEach((el) => {
+        drawText(el, marginX + 12, y, 7.2, 'F3', '0.46 0.43 0.38');
+        y -= 9.8;
+      });
+    }
+
+    y -= 7;
+  });
+
+  // Footer note
+  drawText(
+    'Note: All links above are clickable in standard PDF viewers. The map on Page 1 is a flattened raster image.',
+    marginX,
+    36,
+    8,
+    'F1',
+    '0.48 0.44 0.38'
+  );
+
+  const p2ContentStr = streamLines.join('\n');
+
+  // Object numbering:
+  // 1: Catalog
+  // 2: Pages
+  // 3: Page 1 (Map)
+  // 4: Page 1 Content Stream
+  // 5: Image XObject (JPEG)
+  // 6: Page 2 (Sources)
+  // 7: Page 2 Content Stream
+  // 8: Font Helvetica
+  // 9: Font Helvetica-Bold
+  // 10: Font Courier
+  // 11..: Link Annotations on Page 2
+  const firstAnnotId = 11;
+  const annotIds = linkAnnots.map((_, i) => firstAnnotId + i);
+
+  addObj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  addObj(2, '<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>');
+
+  addObj(
+    3,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p1W} ${p1H}] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>`
+  );
+  const p1Content = `q ${p1W} 0 0 ${p1H} 0 0 cm /Im1 Do Q`;
+  addObj(4, `<< /Length ${p1Content.length} >>\nstream\n${p1Content}\nendstream`);
+
+  offsets[5] = pos;
+  pushStr(
+    `5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
+  );
+  pushBytes(jpegBytes);
+  pushStr('\nendstream\nendobj\n');
+
+  const annotsRef = annotIds.length ? `/Annots [${annotIds.map((id) => `${id} 0 R`).join(' ')}]` : '';
+  addObj(
+    6,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p2W} ${p2H}] /Resources << /Font << /F1 8 0 R /F2 9 0 R /F3 10 0 R >> >> /Contents 7 0 R ${annotsRef} >>`
+  );
+  addObj(7, `<< /Length ${p2ContentStr.length} >>\nstream\n${p2ContentStr}\nendstream`);
+  addObj(8, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  addObj(9, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+  addObj(10, '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>');
+
+  linkAnnots.forEach((annot, i) => {
+    const id = firstAnnotId + i;
+    const [x1, y1, x2, y2] = annot.rect;
+    addObj(
+      id,
+      `<< /Type /Annot /Subtype /Link /Rect [${x1} ${y1} ${x2} ${y2}] /Border [0 0 0] /A << /S /URI /URI (${pdfEscape(annot.url)}) >> >>`
+    );
+  });
+
+  const totalObjs = offsets.length;
+  const xrefPos = pos;
+  pushStr(`xref\n0 ${totalObjs}\n`);
+  pushStr('0000000000 65535 f \n');
+  for (let i = 1; i < totalObjs; i++) {
+    pushStr(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
+  }
+  pushStr(`trailer\n<< /Size ${totalObjs} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+
+export async function exportMapToPDF({
+  map,
+  state,
+  palette,
+  scale = 2,
+  showCreditLine = true,
+  filename = 'levant-map.pdf'
+}) {
+  const { canvas, width, height, attribution } = await renderMapToCanvas({
+    map,
+    state,
+    palette,
+    scale,
+    showCreditLine
+  });
+
+  const jpegUrl = canvas.toDataURL('image/jpeg', 0.92);
+  const jpegBytes = dataUrlToUint8Array(jpegUrl);
+  const blob = buildSimplePdfBlob({ jpegBytes, imgW: width, imgH: height, attribution });
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  return { width, height, bytes: blob.size, attribution };
 }
 
