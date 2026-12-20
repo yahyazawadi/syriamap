@@ -2061,6 +2061,8 @@ function initControls() {
     mobileBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
   });
 
+  el('share-link-btn')?.addEventListener('click', copyShareLink);
+
   // Export modal
   el('open-export-btn').addEventListener('click', openExportModal);
   el('export-cancel-btn').addEventListener('click', closeExportModal);
@@ -3902,10 +3904,232 @@ window.addEventListener('pagehide', () => {
   if (saveTimer !== null) saveSettings(true);
 });
 
-loadSettings();
-initControls();
-applySettingsToUI();
-initMap();
+// Shareable URL hash (#s=...) with label diff + deflate-raw compression
+const SHARE_HASH_PREFIX = '#s=';
+const SHARE_MAX_URL_LEN = 6000;
+
+function bytesToBase64Url(bytes) {
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(str) {
+  let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function compressSharePayload(obj) {
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(obj));
+  if (typeof CompressionStream === 'function') {
+    const cs = new CompressionStream('deflate-raw');
+    const writer = cs.writable.getWriter();
+    writer.write(jsonBytes);
+    writer.close();
+    const compressed = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+    return `z:${bytesToBase64Url(compressed)}`;
+  }
+  return `j:${bytesToBase64Url(jsonBytes)}`;
+}
+
+async function decompressSharePayload(token) {
+  if (!token || typeof token !== 'string') return null;
+  if (token.startsWith('z:')) {
+    if (typeof DecompressionStream !== 'function') return null;
+    const raw = base64UrlToBytes(token.slice(2));
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    writer.write(raw);
+    writer.close();
+    const jsonBytes = new Uint8Array(await new Response(ds.readable).arrayBuffer());
+    return JSON.parse(new TextDecoder().decode(jsonBytes));
+  }
+  if (token.startsWith('j:')) {
+    const jsonBytes = base64UrlToBytes(token.slice(2));
+    return JSON.parse(new TextDecoder().decode(jsonBytes));
+  }
+  return null;
+}
+
+function buildSharePayload(includeOverlays = true) {
+  const cfg = {};
+  for (const key of PERSISTED_KEYS) {
+    if (key === 'labels' || key === 'overlays') continue;
+    cfg[key] = state[key];
+  }
+  if (map) {
+    const c = map.getCenter();
+    cfg.center = [Number(c.lng.toFixed(4)), Number(c.lat.toFixed(4))];
+    cfg.zoom = Number(map.getZoom().toFixed(2));
+    cfg.bearing = Number(map.getBearing().toFixed(1));
+    cfg.pitch = Number(map.getPitch().toFixed(1));
+  }
+
+  // Diff labels against INITIAL_LABELS so hiding 200+ villages stays tiny
+  const baseById = new Map(INITIAL_LABELS.map((l) => [l.id, l]));
+  const seenIds = new Set();
+  const h = []; // hidden (default visible)
+  const s = []; // shown (default hidden)
+  const m = {}; // modified fields
+  const a = []; // added custom labels
+
+  const diffKeys = ['text', 'lng', 'lat', 'type', 'size', 'color', 'fontFamily', 'weight', 'italic', 'scale', 'showDot'];
+  for (const lbl of state.labels) {
+    const base = baseById.get(lbl.id);
+    if (!base) {
+      a.push(lbl);
+      continue;
+    }
+    seenIds.add(lbl.id);
+    if (Boolean(lbl.visible) !== Boolean(base.visible)) {
+      if (lbl.visible) s.push(lbl.id);
+      else h.push(lbl.id);
+    }
+    const patch = {};
+    let changed = false;
+    for (const k of diffKeys) {
+      const lv = lbl[k];
+      const bv = base[k];
+      if (k === 'lng' || k === 'lat') {
+        if (Math.abs((Number(lv) || 0) - (Number(bv) || 0)) > 1e-5) {
+          patch[k] = Number(Number(lv).toFixed(5));
+          changed = true;
+        }
+      } else if (lv !== bv && !(lv === undefined && bv === undefined)) {
+        patch[k] = lv === undefined ? null : lv;
+        changed = true;
+      }
+    }
+    if (changed) m[lbl.id] = patch;
+  }
+  const d = []; // deleted default labels
+  for (const base of INITIAL_LABELS) {
+    if (!seenIds.has(base.id)) d.push(base.id);
+  }
+
+  const labelDiff = {};
+  if (h.length) labelDiff.h = h;
+  if (s.length) labelDiff.s = s;
+  if (d.length) labelDiff.d = d;
+  if (Object.keys(m).length) labelDiff.m = m;
+  if (a.length) labelDiff.a = a;
+
+  const payload = { v: 1, c: cfg, l: labelDiff };
+  if (includeOverlays && Array.isArray(state.overlays) && state.overlays.length > 0) {
+    payload.o = state.overlays;
+  }
+  return payload;
+}
+
+function expandSharePayloadToEnvelope(payload) {
+  if (!payload || typeof payload !== 'object' || !payload.c) return null;
+  const data = { ...payload.c };
+  const l = payload.l || {};
+  const hiddenSet = new Set(Array.isArray(l.h) ? l.h : []);
+  const shownSet = new Set(Array.isArray(l.s) ? l.s : []);
+  const deletedSet = new Set(Array.isArray(l.d) ? l.d : []);
+  const mods = (l.m && typeof l.m === 'object') ? l.m : {};
+  const added = Array.isArray(l.a) ? l.a : [];
+
+  const labels = [];
+  for (const base of INITIAL_LABELS) {
+    if (deletedSet.has(base.id)) continue;
+    const item = { ...base };
+    if (hiddenSet.has(base.id)) item.visible = false;
+    else if (shownSet.has(base.id)) item.visible = true;
+    const patch = mods[base.id];
+    if (patch && typeof patch === 'object') {
+      Object.assign(item, patch);
+    }
+    labels.push(item);
+  }
+  for (const extra of added) {
+    if (extra && typeof extra === 'object') labels.push(extra);
+  }
+  data.labels = labels;
+  data.overlays = Array.isArray(payload.o) ? payload.o : [];
+  return {
+    version: STORAGE_VERSION,
+    expiresAt: Date.now() + FIVE_YEARS_MS,
+    data
+  };
+}
+
+async function copyShareLink() {
+  const btn = el('share-link-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const baseUrl = `${window.location.origin}${window.location.pathname}`;
+    let skippedOverlays = false;
+    let encoded = await compressSharePayload(buildSharePayload(true));
+    let shareUrl = `${baseUrl}${SHARE_HASH_PREFIX}${encodeURIComponent(encoded)}`;
+
+    if (shareUrl.length > SHARE_MAX_URL_LEN && state.overlays?.length > 0) {
+      encoded = await compressSharePayload(buildSharePayload(false));
+      shareUrl = `${baseUrl}${SHARE_HASH_PREFIX}${encodeURIComponent(encoded)}`;
+      skippedOverlays = true;
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = shareUrl;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+
+    if (skippedOverlays) {
+      showToast(`Link copied (${shareUrl.length} chars). Large overlays were omitted.`);
+    } else if (shareUrl.length > SHARE_MAX_URL_LEN) {
+      showToast(`Long link copied (${shareUrl.length} chars) — messaging apps may truncate it.`);
+    } else {
+      showToast(`Share link copied (${shareUrl.length} chars).`);
+    }
+  } catch (err) {
+    showToast(`Could not create share link: ${err.message}`, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function applyShareHashIfPresent() {
+  const hash = window.location.hash || '';
+  if (!hash.startsWith(SHARE_HASH_PREFIX)) return false;
+  try {
+    const token = decodeURIComponent(hash.slice(SHARE_HASH_PREFIX.length));
+    const payload = await decompressSharePayload(token);
+    const envelope = expandSharePayloadToEnvelope(payload);
+    if (!envelope) return false;
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
+    // Clean hash so later edits persist cleanly on refresh
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Boot
+(async function boot() {
+  const loadedFromShare = await applyShareHashIfPresent();
+  loadSettings();
+  initControls();
+  applySettingsToUI();
+  initMap();
+  if (loadedFromShare) {
+    showToast('Loaded shared map view & settings.');
+  }
+})();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {

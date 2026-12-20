@@ -1,4 +1,4 @@
-const APP_CACHE = 'levant-app-v31';
+const APP_CACHE = 'levant-app-v33';
 const TILE_CACHE = 'levant-tiles-v1';
 const STATIC_CDN_CACHE = 'levant-cdn-v1';
 const CURRENT_CACHES = new Set([APP_CACHE, TILE_CACHE, STATIC_CDN_CACHE]);
@@ -9,7 +9,7 @@ const APP_ASSETS = [
   './index.html',
   './favicon.svg',
   './styles.css?v=31',
-  './app.js?v=29',
+  './app.js?v=33',
   './data.js',
   './color-picker.js',
   './utils.js?v=28',
