@@ -35,12 +35,15 @@ import {
   drawCoordinateGrid,
   drawInsetLocator,
   computeScaleBar,
+  buildExportAttribution,
+  downloadTextFile,
   exportMapToPNG,
+  exportMapToPDF,
   getLabelPriority,
   resolveLabelStyle,
   boxesOverlap,
   hexToRgba
-} from './utils.js';
+} from './utils.js?v=28';
 
 const STORAGE_KEY = 'levant_map_studio_state_v1';
 const STORAGE_VERSION = 1;
@@ -181,6 +184,10 @@ const state = {
   showScale: true,
   scaleBarColor: null,
   exportScale: 2,
+  exportFormat: 'png',
+  exportIncludeCredit: true,
+  exportDownloadTxt: false,
+  exportCustomFilename: '',
   center: null, // [lng, lat]
   zoom: null,
   bearing: 0,
@@ -2072,6 +2079,45 @@ function initControls() {
     });
   });
 
+  el('format-options')?.querySelectorAll('button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.exportFormat = btn.dataset.format === 'pdf' ? 'pdf' : 'png';
+      el('format-options').querySelectorAll('button').forEach((b) => {
+        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      });
+      updateExportSizePreview();
+    });
+  });
+
+  el('export-include-credit')?.addEventListener('change', (e) => {
+    state.exportIncludeCredit = e.target.checked;
+  });
+
+  el('export-download-txt')?.addEventListener('change', (e) => {
+    state.exportDownloadTxt = e.target.checked;
+  });
+
+  el('copy-sources-btn')?.addEventListener('click', async () => {
+    if (!map) return;
+    const attr = buildExportAttribution({ map, state, palette: getPalette() });
+    try {
+      await navigator.clipboard.writeText(attr.plainText);
+      showToast('Copied exact sources to clipboard.');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = attr.plainText;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Copied exact sources to clipboard.');
+    }
+  });
+
+  el('export-filename-input')?.addEventListener('input', (e) => {
+    state.exportCustomFilename = e.target.value;
+  });
+
   el('export-confirm-btn').addEventListener('click', runExport);
 
   // Keyboard Escape handler
@@ -3560,9 +3606,36 @@ function renderSavedShapesList() {
   });
 }
 
+function getDefaultExportBaseName() {
+  const d = new Date();
+  const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `levant-map-${state.regionId}-${state.paletteId}-${state.exportScale}x-${stamp}`;
+}
+
+function sanitizeExportBaseName(raw) {
+  let clean = String(raw || '').trim();
+  // Strip any accidental trailing .png / .pdf / .jpg typed by the user
+  clean = clean.replace(/\.(png|pdf|jpe?g|txt)$/i, '');
+  // Replace filesystem-unsafe characters with dashes
+  clean = clean.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  return clean || getDefaultExportBaseName();
+}
+
 // Export Modal
 function openExportModal() {
+  if (el('format-options')) {
+    el('format-options').querySelectorAll('button').forEach((b) => {
+      b.setAttribute('aria-pressed', b.dataset.format === state.exportFormat ? 'true' : 'false');
+    });
+  }
+  if (el('export-include-credit')) el('export-include-credit').checked = state.exportIncludeCredit !== false;
+  if (el('export-download-txt')) el('export-download-txt').checked = Boolean(state.exportDownloadTxt);
+  const fnInput = el('export-filename-input');
+  if (fnInput) {
+    fnInput.value = state.exportCustomFilename || getDefaultExportBaseName();
+  }
   updateExportSizePreview();
+  renderExportSourcesList();
   el('export-modal').classList.remove('is-hidden');
 }
 
@@ -3570,33 +3643,113 @@ function closeExportModal() {
   el('export-modal').classList.add('is-hidden');
 }
 
+function renderExportSourcesList() {
+  const list = el('export-sources-list');
+  if (!list || !map) return;
+  const attr = buildExportAttribution({ map, state, palette: getPalette() });
+  list.innerHTML = '';
+  attr.sources.forEach((s) => {
+    const row = document.createElement('div');
+    row.className = 'export-source-row';
+    const title = document.createElement('strong');
+    title.textContent = s.license ? `${s.title} ` : s.title;
+    if (s.license) {
+      const lic = document.createElement('span');
+      lic.className = 'export-source-license';
+      lic.textContent = `[${s.license}]`;
+      title.appendChild(lic);
+    }
+    row.appendChild(title);
+    const detail = document.createElement('span');
+    detail.textContent = s.detail;
+    row.appendChild(detail);
+    if (s.url) {
+      const line = document.createElement('span');
+      if (s.urlLabel) line.appendChild(document.createTextNode(`${s.urlLabel}: `));
+      const link = document.createElement('a');
+      link.href = s.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = s.url;
+      line.appendChild(link);
+      row.appendChild(line);
+    }
+    if (s.secondaryUrl) {
+      const line = document.createElement('span');
+      if (s.secondaryLabel) line.appendChild(document.createTextNode(`${s.secondaryLabel}: `));
+      const link = document.createElement('a');
+      link.href = s.secondaryUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = s.secondaryUrl;
+      line.appendChild(link);
+      row.appendChild(line);
+    }
+    if (s.endpoint) {
+      const ep = document.createElement('span');
+      ep.className = 'export-source-endpoint';
+      ep.textContent = `${s.endpointLabel || 'Endpoint'}: ${s.endpoint}`;
+      row.appendChild(ep);
+    }
+    list.appendChild(row);
+  });
+}
+
 function updateExportSizePreview() {
   if (!map) return;
   const w = Math.round(map.getCanvas().clientWidth * state.exportScale);
   const h = Math.round(map.getCanvas().clientHeight * state.exportScale);
-  el('export-size-preview').textContent = `Output dimensions: ${w} x ${h} px PNG`;
+  const isPdf = state.exportFormat === 'pdf';
+  const fmt = isPdf ? 'PDF (2 pages: map + clickable sources)' : 'PNG';
+  el('export-size-preview').textContent = `Output dimensions: ${w} x ${h} px ${fmt}`;
+  const extEl = el('export-filename-ext');
+  if (extEl) {
+    extEl.textContent = isPdf ? '.pdf' : '.png';
+  }
+  const btn = el('export-confirm-btn');
+  if (btn && !btn.disabled) {
+    btn.textContent = isPdf ? 'Download PDF' : 'Download PNG';
+  }
 }
 
 async function runExport() {
   const btn = el('export-confirm-btn');
+  const isPdf = state.exportFormat === 'pdf';
+  const showCreditLine = state.exportIncludeCredit !== false;
+  const rawName = el('export-filename-input')?.value ?? state.exportCustomFilename;
+  const baseName = sanitizeExportBaseName(rawName);
   btn.disabled = true;
   btn.textContent = 'Exporting...';
   try {
-    const filename = `levant-map-${state.regionId}-${state.paletteId}-${state.exportScale}x.png`;
-    const result = await exportMapToPNG({
-      map,
-      state,
-      palette: getPalette(),
-      scale: state.exportScale,
-      filename
-    });
+    const result = isPdf
+      ? await exportMapToPDF({
+        map,
+        state,
+        palette: getPalette(),
+        scale: state.exportScale,
+        showCreditLine,
+        filename: `${baseName}.pdf`
+      })
+      : await exportMapToPNG({
+        map,
+        state,
+        palette: getPalette(),
+        scale: state.exportScale,
+        showCreditLine,
+        filename: `${baseName}.png`
+      });
+
+    if (state.exportDownloadTxt && result.attribution) {
+      downloadTextFile(`${baseName}-sources.txt`, result.attribution.plainText);
+    }
+
     closeExportModal();
-    showToast(`Saved ${result.width} x ${result.height} PNG.`);
+    showToast(`Saved ${result.width} x ${result.height} ${isPdf ? 'PDF' : 'PNG'}.`);
   } catch (err) {
     showToast(`Export failed: ${err.message}`, true);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Download PNG';
+    btn.textContent = isPdf ? 'Download PDF' : 'Download PNG';
   }
 }
 
