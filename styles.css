@@ -1817,3 +1817,287 @@ select:disabled {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Data Sources Disclosure */
+.resources-toggle {
+  margin-top: 2px;
+}
+
+.resources-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  padding: 2px 0;
+  user-select: none;
+  transition: color 0.12s ease;
+}
+
+.resources-summary::-webkit-details-marker {
+  display: none;
+}
+
+.resources-summary:hover {
+  color: var(--ink);
+}
+
+.resources-chevron {
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.resources-toggle[open] .resources-chevron {
+  transform: rotate(180deg);
+}
+
+.resources-body {
+  margin-top: 10px;
+  padding: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.resource-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.resource-item strong {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 11.5px;
+}
+
+.resource-url {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  word-break: break-all;
+}
+
+.resource-item a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.resource-item a:hover {
+  color: var(--accent-hover);
+}
+
+/* Export Modal Additions */
+.modal-card-wide {
+  max-width: 500px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.format-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.format-grid .scale-option {
+  width: 100%;
+  min-width: 0;
+}
+
+.export-options {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.filename-input-group {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  overflow: hidden;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.filename-input-group:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(169, 95, 34, 0.22);
+}
+
+.filename-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  color: var(--ink);
+  outline: none;
+}
+
+.filename-ext {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.export-options code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+
+.export-sources-box {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.export-sources-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.export-sources-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.export-sources-actions .label-icon-btn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.export-sources-list {
+  max-height: 185px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.export-source-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.export-source-row strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.export-source-license {
+  font-weight: 500;
+  font-size: 10.5px;
+  color: var(--ink-soft);
+}
+
+.export-source-endpoint {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  color: var(--ink-soft);
+  word-break: break-all;
+}
+
+/* Custom Editorial Scrollbars (Sidebar, Modal, Sources List) */
+.sidebar-body,
+.export-sources-list,
+.modal-card-wide {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.sidebar-body::-webkit-scrollbar,
+.export-sources-list::-webkit-scrollbar,
+.modal-card-wide::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.sidebar-body::-webkit-scrollbar-track,
+.export-sources-list::-webkit-scrollbar-track,
+.modal-card-wide::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-body::-webkit-scrollbar-thumb,
+.export-sources-list::-webkit-scrollbar-thumb,
+.modal-card-wide::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 999px;
+}
+
+.sidebar-body::-webkit-scrollbar-thumb:hover,
+.export-sources-list::-webkit-scrollbar-thumb:hover,
+.modal-card-wide::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ink-soft);
+}
+
+.sidebar-body::-webkit-scrollbar-button,
+.export-sources-list::-webkit-scrollbar-button,
+.modal-card-wide::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.export-source-row a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.export-source-row a:hover {
+  color: var(--accent-hover);
+}
+
